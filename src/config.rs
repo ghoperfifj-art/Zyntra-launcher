@@ -194,9 +194,25 @@ pub struct Config {
     pub server_world: String,
     pub server_max_players: u32,
     pub server_creative: bool,
+    /// Who is an operator on the friends' server.
+    pub server_ops: OpsChoice,
+    /// The friends picked for `OpsChoice::Picked`, by nickname.
+    pub server_op_friends: Vec<String>,
     /// Server to join on this launch; set on a copy of the settings, never saved.
     #[serde(skip)]
     pub join_server: Option<String>,
+}
+
+/// Who gets operator rights (commands, game mode) on the server this player opens.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
+pub enum OpsChoice {
+    /// Only the owner.
+    #[default]
+    Me,
+    /// Everyone who can join: the owner and all friends.
+    All,
+    /// The owner and the friends picked in `server_op_friends`.
+    Picked,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -234,6 +250,8 @@ impl Default for Config {
             server_world: String::new(),
             server_max_players: 5,
             server_creative: false,
+            server_ops: OpsChoice::Me,
+            server_op_friends: Vec::new(),
             join_server: None,
         }
     }

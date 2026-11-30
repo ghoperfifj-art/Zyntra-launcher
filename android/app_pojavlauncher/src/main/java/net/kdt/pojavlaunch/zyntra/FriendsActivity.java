@@ -218,6 +218,31 @@ public class FriendsActivity extends Activity {
             public void onStopTrackingTouch(android.widget.SeekBar s) { }
         });
         c.addView(players);
+        c.addView(text("Права оператора", 13, R.color.secondary_text, false));
+        android.widget.RadioGroup ops = new android.widget.RadioGroup(this);
+        String[][] opsChoices = {{"me", "Только мне"}, {"all", "Всем"}, {"picked", "Выбранным друзьям"}};
+        String opsNow = net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF.getString("zyntra_server_ops", "me");
+        for (int i = 0; i < opsChoices.length; i++) {
+            android.widget.RadioButton b = new android.widget.RadioButton(this);
+            b.setId(1000 + i);
+            b.setText(opsChoices[i][1]);
+            b.setTextColor(color(R.color.primary_text));
+            b.setButtonTintList(android.content.res.ColorStateList.valueOf(color(R.color.minebutton_color)));
+            ops.addView(b);
+            if (opsChoices[i][0].equals(opsNow)) ops.check(b.getId());
+        }
+        c.addView(ops);
+        Button opsPicked = pill("Выбрать друзей");
+        LinearLayout.LayoutParams po = new LinearLayout.LayoutParams(-1, dp(44));
+        po.topMargin = dp(4);
+        c.addView(opsPicked, po);
+        opsPicked.setVisibility(opsNow.equals("picked") ? View.VISIBLE : View.GONE);
+        ops.setOnCheckedChangeListener((g, id) -> {
+            String choice = opsChoices[id - 1000][0];
+            net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF.edit().putString("zyntra_server_ops", choice).apply();
+            opsPicked.setVisibility(choice.equals("picked") ? View.VISIBLE : View.GONE);
+        });
+        opsPicked.setOnClickListener(v -> pickOps());
         mServerState = text("", 13, R.color.secondary_text, false);
         mServerState.setPadding(0, dp(8), 0, dp(8));
         c.addView(mServerState);
@@ -249,6 +274,28 @@ public class FriendsActivity extends Activity {
         });
         renderServer();
         return c;
+    }
+
+    /** The friends who get operator rights with «Выбранным друзьям». */
+    private void pickOps() {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (FriendsHub.Friend f : mHub.friends()) if (f.name != null && !f.name.isEmpty()) names.add(f.name);
+        if (names.isEmpty()) {
+            Toast.makeText(this, "Друзей пока нет — права будут только у тебя", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        java.util.Set<String> picked = new java.util.HashSet<>(net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF
+                .getStringSet("zyntra_server_op_friends", java.util.Collections.emptySet()));
+        boolean[] on = new boolean[names.size()];
+        for (int i = 0; i < on.length; i++) on[i] = picked.contains(names.get(i));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Права оператора")
+                .setMultiChoiceItems(names.toArray(new String[0]), on, (d, i, checked) -> {
+                    if (checked) picked.add(names.get(i)); else picked.remove(names.get(i));
+                })
+                .setPositiveButton("Готово", (d, w) -> net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF.edit()
+                        .putStringSet("zyntra_server_op_friends", picked).apply())
+                .show();
     }
 
     private void renderServer() {

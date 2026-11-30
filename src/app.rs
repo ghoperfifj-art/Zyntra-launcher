@@ -1,6 +1,6 @@
 //! The launcher window: sidebar, header and the five pages.
 
-use crate::config::{loader_of, Config, Fine, Target};
+use crate::config::{loader_of, Config, Fine, OpsChoice, Target};
 use crate::minecraft::{self, Dirs, LaunchOptions, Manifest};
 use crate::task::Task;
 use crate::ui::*;
@@ -1195,6 +1195,32 @@ impl App {
                     ui.spacing_mut().slider_width = (ui.available_width() - 56.0).max(40.0);
                     ui.add(egui::Slider::new(&mut self.cfg.server_max_players, 2..=20));
                 });
+                c.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.label(egui::RichText::new("Права оператора").color(MUTED));
+                    for (choice, label) in [(OpsChoice::Me, "Только мне"), (OpsChoice::All, "Всем"), (OpsChoice::Picked, "Выбранным друзьям")] {
+                        if pill(ui, label, self.cfg.server_ops == choice).clicked() {
+                            self.cfg.server_ops = choice;
+                        }
+                    }
+                });
+                if self.cfg.server_ops == OpsChoice::Picked {
+                    let names: Vec<String> = self.cfg.friends.iter().map(|f| f.name.clone()).filter(|n| !n.is_empty()).collect();
+                    if names.is_empty() {
+                        c.label(egui::RichText::new("Друзей пока нет — права будут только у тебя").color(MUTED).size(12.5));
+                    }
+                    c.horizontal_wrapped(|ui| {
+                        for name in names {
+                            let mut on = self.cfg.server_op_friends.contains(&name);
+                            if ui.checkbox(&mut on, name.as_str()).changed() {
+                                self.cfg.server_op_friends.retain(|n| *n != name);
+                                if on {
+                                    self.cfg.server_op_friends.push(name);
+                                }
+                            }
+                        }
+                    });
+                }
                 let world_ready = self.cfg.server_new_world || self.server_worlds.iter().any(|w| w.name == self.cfg.server_world);
                 let can_open = supported && self.cfg.server_eula && world_ready && !self.task.running();
                 let mut open = false;
@@ -1240,7 +1266,12 @@ impl App {
                     return Err(e);
                 }
             };
-            let plan = friends::ServerPlan { kind, saves, world, max_players: cfg.server_max_players, creative: cfg.server_creative };
+            let ops = friends::OpsRule {
+                owner: cfg.nickname.clone(),
+                everyone: cfg.server_ops == OpsChoice::All,
+                picked: if cfg.server_ops == OpsChoice::Picked { cfg.server_op_friends.clone() } else { Vec::new() },
+            };
+            let plan = friends::ServerPlan { kind, saves, world, max_players: cfg.server_max_players, creative: cfg.server_creative, ops };
             hub.start_server(&cfg.game_dir, plan, task)?;
             Ok(None)
         });

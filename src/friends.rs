@@ -99,6 +99,23 @@ pub struct ServerPlan {
     pub world: WorldChoice,
     pub max_players: u32,
     pub creative: bool,
+    /// Who is an operator: the owner first, then whoever the owner picked.
+    pub ops: OpsRule,
+}
+
+/// Who is an operator on the open server; worked out again when the friends list changes.
+#[derive(Clone, PartialEq, Default)]
+pub struct OpsRule {
+    pub owner: String,
+    pub everyone: bool,
+    pub picked: Vec<String>,
+}
+
+impl OpsRule {
+    /// The operators among the players allowed on the server.
+    fn names(&self, allowed: &[String]) -> Vec<String> {
+        allowed.iter().filter(|n| **n == self.owner || self.everyone || self.picked.contains(n)).cloned().collect()
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -118,6 +135,8 @@ pub struct Hub {
     pub host: Mutex<HostState>,
     /// Nicknames allowed on the server: this player and their friends.
     pub allowed: Mutex<Vec<String>>,
+    /// Who is an operator on the server that is open.
+    ops: Mutex<OpsRule>,
     tunnel: Mutex<Option<crate::tunnel::Tunnel>>,
     /// The running server.jar; its console is this process's standard input.
     java: Mutex<Option<Child>>,
@@ -216,6 +235,7 @@ impl Hub {
             error: Mutex::default(),
             host: Mutex::new(HostState::Off),
             allowed: Mutex::default(),
+            ops: Mutex::default(),
             tunnel: Mutex::default(),
             java: Mutex::default(),
             server_dir: Mutex::default(),
@@ -399,6 +419,14 @@ impl Hub {
                 let allowed = self.allowed.lock().unwrap().clone();
                 if allowed != applied && write_whitelist(&dir, &allowed).is_ok() {
                     self.console(&exe, &dir, &["whitelist", "reload"]);
+                    // New operators get it by command too: server.jar reads ops.json only on start.
+                    let rule = self.ops.lock().unwrap().clone();
+                    let before = rule.names(&applied);
+                    if write_ops(&dir, &rule.names(&allowed)).is_ok() {
+                        for name in rule.names(&allowed).iter().filter(|n| !before.contains(n)) {
+                            self.console(&exe, &dir, &["op", name]);
+                        }
+                    }
                     applied = allowed;
                 }
                 // server.jar answers in its output, read by the thread in `spawn_java`.
@@ -495,6 +523,8 @@ impl Hub {
             }
         }
         write_whitelist(dir, &self.allowed.lock().unwrap())?;
+        write_ops(dir, &plan.ops.names(&self.allowed.lock().unwrap()))?;
+        *self.ops.lock().unwrap() = plan.ops.clone();
         {
             let mut me = self.me.lock().unwrap();
             me.world.clone_from(&world);
@@ -635,6 +665,14 @@ fn offline_uuid(name: &str) -> String {
 fn write_whitelist(dir: &Path, names: &[String]) -> Result<()> {
     let list: Vec<serde_json::Value> = names.iter().map(|n| serde_json::json!({ "uuid": offline_uuid(n), "name": n })).collect();
     fs::write(dir.join("whitelist.json"), serde_json::to_string_pretty(&list)?)?;
+    Ok(())
+}
+
+/// ops.json, written by hand for the same reason as the whitelist: offline ids are case-sensitive.
+fn write_ops(dir: &Path, names: &[String]) -> Result<()> {
+    let list: Vec<serde_json::Value> =
+        names.iter().map(|n| serde_json::json!({ "uuid": offline_uuid(n), "name": n, "level": 4, "bypassesPlayerLimit": false })).collect();
+    fs::write(dir.join("ops.json"), serde_json::to_string_pretty(&list)?)?;
     Ok(())
 }
 

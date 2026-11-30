@@ -158,6 +158,7 @@ public final class ZyntraServer {
             props.put("motd", "Zyntra: " + nick);
             setProperties(new File(dir, "server.properties"), props);
             writeWhitelist(dir, allowed(activity));
+            writeOps(dir, ops(activity, allowed(activity)));
             bringWorld(activity, dir, level);
 
             stage(ui, State.STARTING, "Сервер: запуск");
@@ -225,6 +226,7 @@ public final class ZyntraServer {
         setProperties(new File(dir, "server.properties"), props);
         Files.write(new File(dir, "eula.txt").toPath(), "eula=true\n".getBytes(StandardCharsets.UTF_8));
         writeWhitelist(dir, allowed(activity));
+        writeOps(dir, ops(activity, allowed(activity)));
         new File(dir, "zyntra-error.txt").delete();
         new File(dir, "console.log").delete();
         bringWorld(activity, dir, level);
@@ -366,6 +368,11 @@ public final class ZyntraServer {
                     try {
                         writeWhitelist(sDir, now);
                         command("whitelist reload");
+                        // New operators get it by command too: server.jar reads ops.json only on start.
+                        List<String> before = ops(ctx, applied);
+                        List<String> after = ops(ctx, now);
+                        writeOps(sDir, after);
+                        for (String n : after) if (!before.contains(n)) command("op " + n);
                         applied = now;
                     } catch (Exception ignored) {
                     }
@@ -408,6 +415,27 @@ public final class ZyntraServer {
         for (FriendsHub.Friend f : FriendsHub.get(ctx).friends()) if (f.name != null && !f.name.isEmpty() && !names.contains(f.name)) names.add(f.name);
         java.util.Collections.sort(names);
         return names;
+    }
+
+    /** Who is an operator: the owner, and everyone or the picked friends (the server card's choice). */
+    static List<String> ops(Context ctx, List<String> allowed) {
+        android.content.SharedPreferences prefs = net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF;
+        String choice = prefs.getString("zyntra_server_ops", "me");
+        java.util.Set<String> picked = prefs.getStringSet("zyntra_server_op_friends", java.util.Collections.emptySet());
+        List<String> names = new ArrayList<>();
+        for (String n : allowed)
+            if (n.equals(ZyntraHome.nick()) || choice.equals("all") || (choice.equals("picked") && picked.contains(n))) names.add(n);
+        return names;
+    }
+
+    /** ops.json by hand, for the same reason as the whitelist. */
+    private static void writeOps(File dir, List<String> names) throws Exception {
+        JSONArray list = new JSONArray();
+        for (String n : names) {
+            UUID id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + n).getBytes(StandardCharsets.UTF_8));
+            list.put(new JSONObject().put("uuid", id.toString()).put("name", n).put("level", 4).put("bypassesPlayerLimit", false));
+        }
+        Files.write(new File(dir, "ops.json").toPath(), list.toString(2).getBytes(StandardCharsets.UTF_8));
     }
 
     /** Written by hand, case kept: an offline server's id of a name (as friends.rs does). */
