@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zyntra: the home page of Zyntra for PC (src/app.rs), laid out for a phone: the logo and
+     wordmark, the welcome line, the version and profile cards, friends, the other tools, then
+     the play card and the page bar at the bottom. The ids are Amethyst's, so MainMenuFragment
+     keeps doing the work. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background_app"
+    android:orientation="vertical">
+
+    <!-- Logo and wordmark, as at the top of the PC sidebar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:src="@drawable/zyntra_logo" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/noto_sans_bold"
+                android:text="ZYNTRA"
+                android:textColor="@color/primary_text"
+                android:textSize="20sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.35"
+                android:text="LAUNCHER"
+                android:textColor="@color/minebutton_color"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/zyntra_settings"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/zyntra_pill"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_menu_settings" />
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                android:id="@+id/zyntra_welcome"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="@font/noto_sans_bold"
+                android:text="Добро пожаловать!"
+                android:textColor="@color/primary_text"
+                android:textSize="22sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Все версии Minecraft и запуск в один клик — без рекламы"
+                android:textColor="@color/secondary_text"
+                android:textSize="13sp" />
+
+            <!-- Версия -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/zyntra_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/noto_sans_bold"
+                        android:text="Версия"
+                        android:textColor="@color/primary_text"
+                        android:textSize="16sp" />
+
+                    <ImageButton
+                        android:id="@+id/edit_profile_button"
+                        android:layout_width="40dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/zyntra_pill"
+                        android:padding="9dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_edit_profile" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/zyntra_version"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/zyntra_menu_item"
+                    android:drawablePadding="14dp"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="14dp"
+                    android:textColor="@color/primary_text"
+                    android:textSize="16sp" />
+
+                <com.kdt.mcgui.mcVersionSpinner
+                    android:id="@+id/mc_version_spinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Профиль: the nickname is an offline account, as on the PC -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/zyntra_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/noto_sans_bold"
+                    android:text="Профиль"
+                    android:textColor="@color/primary_text"
+                    android:textSize="16sp" />
+
+                <EditText
+                    android:id="@+id/zyntra_nick"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/zyntra_field"
+                    android:hint="Ник в игре"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:maxLength="16"
+                    android:paddingHorizontal="12dp"
+                    android:singleLine="true"
+                    android:textColor="@color/primary_text"
+                    android:textColorHint="@color/secondary_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/zyntra_ram_label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Память"
+                    android:textColor="@color/secondary_text"
+                    android:textSize="13sp" />
+
+                <SeekBar
+                    android:id="@+id/zyntra_ram"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginStart="-16dp"
+                    android:layout_marginEnd="-16dp"
+                    android:progressTint="@color/minebutton_color"
+                    android:thumbTint="@color/minebutton_color" />
+            </LinearLayout>
+
+            <!-- Друзья -->
+            <LinearLayout
+                android:id="@+id/zyntra_friends_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/zyntra_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/noto_sans_bold"
+                    android:text="Друзья"
+                    android:textColor="@color/primary_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/zyntra_friends_summary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Добавить друга →"
+                    android:textColor="@color/minebutton_color"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- Моды, шейдеры, ресурспаки (Modrinth), as the PC pages -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/zyntra_card"
+                android:orientation="vertical"
+                android:padding="8dp">
+
+                <Button
+                    android:id="@+id/zyntra_mods"
+                    style="@style/LauncherMenuButton.Zyntra"
+                    android:drawableStart="@drawable/ic_menu_horizon"
+                    android:text="Моды" />
+
+                <Button
+                    android:id="@+id/zyntra_shaders"
+                    style="@style/LauncherMenuButton.Zyntra"
+                    android:drawableStart="@drawable/ic_setting_video"
+                    android:text="Шейдеры" />
+
+                <Button
+                    android:id="@+id/zyntra_skins"
+                    style="@style/LauncherMenuButton.Zyntra"
+                    android:drawableStart="@drawable/ic_menu_friends"
+                    android:text="Скины" />
+
+                <Button
+                    android:id="@+id/zyntra_packs"
+                    style="@style/LauncherMenuButton.Zyntra"
+                    android:drawableStart="@drawable/ic_file"
+                    android:text="Ресурспаки" />
+
+                <Button
+                    android:id="@+id/discord_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/custom_control_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/install_jar_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/share_logs_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/open_files_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/news_button"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Запуск игры -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/zyntra_card"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/noto_sans_bold"
+            android:text="Запуск игры"
+            android:textColor="@color/primary_text"
+            android:textSize="15sp" />
+
+        <com.kdt.mcgui.MineButton
+            android:id="@+id/play_button"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="10dp"
+            android:text="▶  Играть"
+            android:textAllCaps="true" />
+    </LinearLayout>
+
+    <!-- Pages, as the PC sidebar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:background="@color/background_status_bar"
+        android:orientation="horizontal"
+        android:padding="6dp">
+
+        <TextView
+            android:id="@+id/zyntra_nav_home"
+            style="@style/ZyntraNav"
+            android:background="@drawable/zyntra_nav_selected"
+            android:drawableTop="@drawable/ic_menu_home"
+            android:text="Главная" />
+
+        <TextView
+            android:id="@+id/zyntra_nav_friends"
+            style="@style/ZyntraNav"
+            android:drawableTop="@drawable/ic_menu_friends"
+            android:text="Друзья" />
+
+        <TextView
+            android:id="@+id/zyntra_nav_mods"
+            style="@style/ZyntraNav"
+            android:visibility="gone"
+            android:drawableTop="@drawable/ic_menu_horizon"
+            android:text="Моды" />
+
+        <TextView
+            android:id="@+id/zyntra_nav_settings"
+            style="@style/ZyntraNav"
+            android:drawableTop="@drawable/ic_menu_settings"
+            android:text="Настройки" />
+    </LinearLayout>
+</LinearLayout>

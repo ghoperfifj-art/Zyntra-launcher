@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zyntra: the PC launcher's palette (src/ui.rs): dark plum, lilac accent. -->
+<resources>
+    <color name="control_button_color">#4CC4C4C4</color>
+    <color name="control_button_pressed_color">#4D000000</color>
+
+    <color name="minebutton_color">#DEA8EE</color>
+    <color name="minebutton_pressed">#B47CC8</color>
+    <color name="minebutton_text">#1A1020</color>
+    <color name="background_app">#0B090E</color>
+    <color name="divider">@color/background_overlay</color>
+    <color name="background_overlay">#2E2636</color>
+    <color name="background_status_bar">#100D14</color>
+    <color name="background_bottom_bar">#17131C</color>
+    <color name="zyntra_card">#17131C</color>
+    <color name="zyntra_card_pressed">#221C29</color>
+
+    <color name="primary_text">#F2ECF7</color>
+    <color name="secondary_text">#948AA0</color>
+</resources>

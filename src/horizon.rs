@@ -1,4 +1,4 @@
-//! Horizon (github.com/horizon-rust/horizon): Minecraft Java Edition 26.3 rewritten in Rust.
+//! Horizon: Minecraft Java Edition 26.3 rewritten in Rust, as Zyntra builds it from Starling.
 //! Horizon ships no Minecraft assets; `horizon-prepare` builds them from the 26.3 files
 //! that the launcher installs into its game folder.
 
@@ -13,7 +13,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-const RELEASE_API: &str = "https://api.github.com/repos/horizon-rust/horizon/releases/tags/nightly";
+// Zyntra builds Horizon itself (Starling with Zyntra's changes, android/horizon-src in Zyntra's
+// repository) and puts it in Zyntra's releases: the same build as the Android app, so PC and phone
+// play together.
+// Horizon's own repository (horizon-rust/horizon) is gone.
+const RELEASE_API: &str = "https://api.github.com/repos/ghoperfifj-art/Zyntra-launcher/releases?per_page=15";
 /// This platform's build in the nightly release.
 pub const ASSET: &str = if cfg!(windows) {
     "horizon-windows-x64.zip"
@@ -55,15 +59,18 @@ fn assets_dir(game_dir: &Path) -> PathBuf {
     bin_dir(game_dir).join(".local").join("horizon-client").join(MC_VERSION).join("assets").join("minecraft")
 }
 
-/// Latest Windows nightly published on GitHub.
+/// The newest Horizon build in Zyntra's releases (a release gets it about an hour after the
+/// launcher's own files, so the newest release that has it).
 pub fn remote() -> Result<Build> {
-    let release: Value = net::get_json(RELEASE_API)?;
-    let asset = release["assets"]
+    let releases: Value = net::get_json(RELEASE_API)?;
+    let asset = releases
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|r| !r["draft"].as_bool().unwrap_or(false))
+        .flat_map(|r| r["assets"].as_array().cloned().unwrap_or_default())
         .find(|a| a["name"].as_str() == Some(ASSET))
-        .context("В релизе Horizon нет сборки для Windows")?;
+        .context("В релизах Zyntra пока нет сборки Horizon для этой системы")?;
     Ok(Build {
         asset_id: asset["id"].as_u64().unwrap_or_default(),
         updated_at: asset["updated_at"].as_str().unwrap_or_default().to_owned(),
@@ -187,7 +194,12 @@ pub fn install(game_dir: &Path, task: &Task) -> Result<Build> {
     Ok(build)
 }
 
-fn run_logged(mut cmd: Command, task: &Task) -> Result<bool> {
+fn run_logged(cmd: Command, task: &Task) -> Result<bool> {
+    run_logged_text(cmd, task).map(|(ok, _)| ok)
+}
+
+/// As `run_logged`, with everything the program printed.
+fn run_logged_text(mut cmd: Command, task: &Task) -> Result<(bool, String)> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).stdin(Stdio::null());
     #[cfg(windows)]
     {
@@ -197,18 +209,33 @@ fn run_logged(mut cmd: Command, task: &Task) -> Result<bool> {
     let mut child = cmd.spawn()?;
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
-    fn pump(r: impl Read, task: &Task) {
+    let text = std::sync::Mutex::new(String::new());
+    let pump = |r: Box<dyn Read + Send>| {
         for line in BufReader::new(r).lines().map_while(Result::ok) {
             if !line.trim().is_empty() {
                 task.log(format!("  {line}"));
+                let mut t = text.lock().unwrap();
+                t.push_str(&line);
+                t.push('\n');
             }
         }
-    }
+    };
     std::thread::scope(|s| {
-        s.spawn(|| pump(out, task));
-        s.spawn(|| pump(err, task));
+        s.spawn(|| pump(Box::new(out)));
+        s.spawn(|| pump(Box::new(err)));
     });
-    Ok(child.wait()?.success())
+    let ok = child.wait()?.success();
+    Ok((ok, text.into_inner().unwrap()))
+}
+
+/// horizon-prepare refuses a 26.3.json it doesn't know (Mojang republished it, or a launcher
+/// rewrote it) and names the one it wants: "save <url> as <path> and prepare again".
+fn wanted_manifest(output: &str) -> Option<(String, PathBuf)> {
+    let text = output.split_whitespace().collect::<Vec<_>>().join(" ");
+    let after = &text[text.find("save https://")? + "save ".len()..];
+    let (url, rest) = after.split_once(" as ")?;
+    let path = rest.split(" and prepare again").next()?.trim();
+    (url.ends_with(".json") && path.ends_with(".json")).then(|| (url.to_owned(), PathBuf::from(path)))
 }
 
 /// Installs Minecraft 26.3 files + server jar + Java 25, then runs `horizon-prepare`.
@@ -261,7 +288,23 @@ pub fn prepare(game_dir: &Path, manifest: Option<&Manifest>, java_override: &str
     if let Some(home) = &java_home {
         cmd.arg("--java-home").arg(home);
     }
-    if !run_logged(cmd, task)? {
+    let (mut ok, output) = run_logged_text(cmd, task)?;
+    if let Some((url, path)) = wanted_manifest(&output).filter(|_| !ok) {
+        // The exact 26.3.json Horizon knows, where it said, then once more.
+        task.log("Horizon: файл версии 26.3 не тот, что ждёт Horizon, скачиваю нужный и готовлю снова");
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let body = net::client().get(&url).send()?.error_for_status()?.bytes()?;
+        fs::write(&path, &body)?;
+        let mut again = prepare_cmd(&["--prepare"]);
+        again.arg("--server-jar").arg(&server_jar);
+        if let Some(home) = &java_home {
+            again.arg("--java-home").arg(home);
+        }
+        ok = run_logged(again, task)?;
+    }
+    if !ok {
         bail!("horizon-prepare завершился с ошибкой — подробности во вкладке «Консоль»");
     }
 

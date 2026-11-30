@@ -1,0 +1,32 @@
+// Horizon for Android, from Starling 0.8.0 (github.com/starling-client/starling, MIT):
+// its Java bridge built from source, its native libraries (libhorizon_android.so and the
+// helpers) taken from the official arm64 release APK. Kept in Starling's own package so the
+// native code finds its classes and resources.
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'io.github.juanluci.starling'
+    compileSdk = 37
+
+    defaultConfig {
+        minSdkVersion 26
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // The app has a third build type besides debug and release.
+    buildTypes {
+        proguard {
+            initWith debug
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}

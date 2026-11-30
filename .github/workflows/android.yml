@@ -1,0 +1,169 @@
+# Zyntra: one build of Horizon (Starling 0.9.0 with Zyntra's changes, android/horizon-src/) for Android,
+# Windows and macOS, and the signed APK. A "v*" tag adds them to that tag's release: the APK, and the
+# game folders the PC launcher downloads (horizon-windows-x64.zip, horizon-macos-arm64.zip).
+# The same commit builds every platform, so players on PC and phone always have the same build.
+name: Android and Horizon
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  NDK_GAME: "28.2.13676358"
+  NDK_APP: "27.3.13750724"
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  horizon-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_GAME" > /dev/null
+          cargo install cargo-ndk --locked
+      - name: The game and the server engine
+        working-directory: android/horizon-src
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_GAME }}
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
+        run: |
+          cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-android
+          cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-client --bin horizon-client --no-default-features
+      - name: The starling module (Java bridge, assets, launchers)
+        run: |
+          python3 tools/sync_starling.py --ndk "$ANDROID_HOME/ndk/$NDK_GAME"
+          cp horizon-src/target/aarch64-linux-android/fast/libhorizon_android.so starling/src/main/jniLibs/arm64-v8a/
+          cp horizon-src/target/aarch64-linux-android/fast/horizon-client starling/src/main/jniLibs/arm64-v8a/libhorizon_engine.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starling-main
+          path: android/starling/src/main
+
+  apk:
+    needs: horizon-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: starling-main
+          path: android/starling/src/main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            17
+      - name: NDK for the app
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_APP" "ndk;$NDK_GAME" > /dev/null
+      - name: Java 8 for old versions (from Amethyst's release, as the app expects it)
+        run: |
+          curl -sSL -o amethyst.apk https://github.com/AngelAuraMC/Amethyst-Android/releases/download/1.1.7/Amethyst.apk
+          unzip -q -o amethyst.apk 'assets/components/jre/*' -d amethyst
+          mkdir -p app_pojavlauncher/src/main/assets/components
+          cp -r amethyst/assets/components/jre app_pojavlauncher/src/main/assets/components/
+      - name: Release key (from the repository's secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ZYNTRA_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ZYNTRA_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zyntra-release.jks"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "zyntra.keystore=$RUNNER_TEMP/zyntra-release.jks"
+            echo "zyntra.keystore.password=$KEYSTORE_PASSWORD"
+            echo "zyntra.key.alias=zyntra"
+          } > local.properties
+      - name: Build
+        run: |
+          echo "org.gradle.java.installations.paths=$JAVA_HOME_8_X64" >> gradle.properties
+          ./gradlew --no-daemon :app_pojavlauncher:assembleRelease
+          cp app_pojavlauncher/build/outputs/apk/release/app_pojavlauncher-release.apk ZyntraLauncher-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/ZyntraLauncher-Android.apk
+
+  horizon-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            folder: horizon-windows-x64
+            exe: .exe
+          - os: macos-15
+            folder: horizon-macos-arm64
+            exe: ""
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: android/horizon-src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Exporters horizon-prepare compiles
+        run: python3 tools/build_android_exporters.py || python tools/build_android_exporters.py
+      - name: The game, horizon-ctl, horizon-prepare and horizon-server
+        run: cargo build --release -p horizon-client -p horizon-prepare -p horizon-server
+      - name: The game folder
+        run: |
+          cargo run --release -p xtask -- package "target/release/horizon-client${{ matrix.exe }}" "dist/${{ matrix.folder }}"
+          if [ "${{ matrix.exe }}" = ".exe" ]; then python tools/ci/fetch_dxc.py "dist/${{ matrix.folder }}"; fi
+      - name: Zip
+        working-directory: android/horizon-src/dist
+        run: |
+          if [ "${{ matrix.exe }}" = ".exe" ]; then
+            7z a -tzip "${{ matrix.folder }}.zip" "${{ matrix.folder }}" > /dev/null
+          else
+            zip -qry "${{ matrix.folder }}.zip" "${{ matrix.folder }}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.folder }}
+          path: android/horizon-src/dist/${{ matrix.folder }}.zip
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [apk, horizon-desktop]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Add to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          # The launcher's own workflow makes the release; whichever finishes first creates it.
+          gh release view "$TAG" -R "$REPO" > /dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --title "$TAG" --notes "Zyntra Launcher $TAG" || true
+          gh release upload "$TAG" -R "$REPO" --clobber out/ZyntraLauncher-Android.apk out/horizon-windows-x64.zip out/horizon-macos-arm64.zip

@@ -263,7 +263,15 @@ impl App {
         let remote = self.remote.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let manifest = Manifest::fetch();
+            // A slow or briefly cut connection: a few tries before giving up.
+            let mut manifest = Manifest::fetch();
+            for wait in [2, 5, 10] {
+                if manifest.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(wait));
+                manifest = Manifest::fetch();
+            }
             let fabric = fabric::game_versions();
             let mut r = remote.lock().unwrap();
             match manifest {
@@ -659,7 +667,11 @@ impl App {
     fn empty_hint(&self) -> String {
         let r = self.remote.lock().unwrap();
         if self.filter != Filter::Installed && r.manifest.is_none() {
-            if r.errors.is_empty() { "Загрузка списка версий…".into() } else { "Нет связи с серверами Mojang".into() }
+            // Only Mojang's own failure counts here (Fabric's list is separate), with its reason.
+            match r.errors.iter().find(|e| e.starts_with("Mojang")) {
+                None => "Загрузка списка версий…".into(),
+                Some(e) => format!("Нет связи с серверами Mojang. {}", e.trim_start_matches("Mojang: ").chars().take(160).collect::<String>()),
+            }
         } else {
             "Ничего не найдено".into()
         }
