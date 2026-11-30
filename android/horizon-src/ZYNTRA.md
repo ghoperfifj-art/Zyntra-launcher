@@ -30,7 +30,7 @@ set RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384
 rem The game, for the APK:
 cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-android
 rem The server engine (no audio, no controllers):
-cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-client --bin horizon-client --no-default-features
+cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-game --bin horizon-client --no-default-features --features horizon-extras
 ```
 
 Then copy `aarch64-linux-android/fast/libhorizon_android.so` and `.../fast/horizon-client` (as

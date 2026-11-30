@@ -44,7 +44,7 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_GAME" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_GAME"
           cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-android
-          cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-client --bin horizon-client --no-default-features
+          cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-game --bin horizon-client --no-default-features --features horizon-extras
       - name: The starling module (Java bridge, assets, launchers)
         run: |
           python3 tools/sync_starling.py --ndk "$ANDROID_HOME/ndk/$NDK_GAME"
@@ -128,7 +128,7 @@ jobs:
       - name: Exporters horizon-prepare compiles
         run: python3 tools/build_android_exporters.py || python tools/build_android_exporters.py
       - name: The game, horizon-ctl, horizon-prepare and horizon-server
-        run: cargo build --release -p horizon-client -p horizon-prepare -p horizon-server
+        run: cargo build --release -p horizon-game -p horizon-prepare -p horizon-server
       - name: The game folder
         run: |
           cargo run --release -p xtask -- package "target/release/horizon-client${{ matrix.exe }}" "dist/${{ matrix.folder }}"
