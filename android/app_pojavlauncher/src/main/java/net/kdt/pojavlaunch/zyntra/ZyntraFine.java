@@ -87,10 +87,13 @@ public final class ZyntraFine {
                     Files.write(stamp.toPath(), GLASS_VERSION.getBytes(StandardCharsets.UTF_8));
                 }
                 if (pack.exists()) setPack(options, "file/" + GLASS, true);
+                android.util.Log.i("ZyntraFine", "glass: textures " + blocks.isDirectory() + ", pack " + pack.exists()
+                        + " (" + pack.length() + " B), stamp " + read(stamp) + ", options " + read(options).contains("file/" + GLASS));
             } else {
                 setPack(options, "file/" + GLASS, false);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            android.util.Log.e("ZyntraFine", "apply failed", e);
         }
     }
 
