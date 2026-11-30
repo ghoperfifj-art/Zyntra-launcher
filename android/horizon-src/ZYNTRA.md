@@ -18,6 +18,9 @@ The game Zyntra for Android runs (`libhorizon_android.so`) and the phone's serve
 - `crates/horizon-client/src/android.rs` `args()`: run as a program of its own (the friends' server,
   `--dedicated`), it takes the process's own command line.
 
+- `crates/horizon-game/src/lib.rs`: the mod holder line is desktop only, so the server engine builds for
+  Android.
+
 ## Build (Windows, drive D)
 
 Needs the `aarch64-linux-android` Rust target, cargo-ndk, NDK 28.2.13676358.

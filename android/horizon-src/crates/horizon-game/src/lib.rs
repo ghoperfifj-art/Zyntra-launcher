@@ -28,6 +28,8 @@ pub fn main() {
     horizon_guest_stack::prepare_main();
     horizon_mod_host::exit_if_compile_child();
     let startup = horizon_client::entry::prepare();
+    // Zyntra: the holder exists only on desktop; on Android this is the friends' server engine.
+    #[cfg(not(target_os = "android"))]
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);
     horizon_mod_host::main_with(Vec::new(), &[], &[], startup);
 }
