@@ -276,12 +276,8 @@ pub fn prepare(game_dir: &Path, manifest: Option<&Manifest>, java_override: &str
 
     // Put the original skins back first so the check sees untouched resources.
     crate::skin::restore_assets(&assets_dir(game_dir)).ok();
-    task.stage("Horizon: проверка ресурсов");
-    if run_logged(prepare_cmd(&["--check"]), task).unwrap_or(false) {
-        mark_prepared(game_dir);
-        return Ok(());
-    }
-
+    // Resources prepared for another build are prepared again: `--check` passes old ones that miss
+    // tables the new build reads (Starling's game stops with «re-run horizon-prepare»).
     task.stage("Horizon: подготовка ресурсов из Minecraft 26.3 (несколько минут, один раз)");
     let mut cmd = prepare_cmd(&["--prepare"]);
     cmd.arg("--server-jar").arg(&server_jar);

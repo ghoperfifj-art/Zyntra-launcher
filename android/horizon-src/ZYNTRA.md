@@ -21,6 +21,9 @@ The game Zyntra for Android runs (`libhorizon_android.so`) and the phone's serve
 - `crates/horizon-game/src/lib.rs`: the mod holder line is desktop only, so the server engine builds for
   Android.
 
+- `crates/horizon-client/src/game/starling/update_offer.rs`: no «Starling is out» offer when Zyntra starts the
+  game: the app is Zyntra's and Zyntra updates it.
+
 ## Build (Windows, drive D)
 
 Needs the `aarch64-linux-android` Rust target, cargo-ndk, NDK 28.2.13676358.

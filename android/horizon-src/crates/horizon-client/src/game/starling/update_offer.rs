@@ -173,6 +173,11 @@ impl Game<'_> {
         let offer = &mut self.update_offer;
         if !offer.started {
             offer.started = true;
+            // Zyntra: the app is Zyntra's (its version is Zyntra's), updated by Zyntra; Starling's
+            // APK must never be offered over it.
+            if std::env::var_os("ZYNTRA_NICK").is_some() {
+                return;
+            }
             // An update installed, or one left: the APK goes.
             let _ = std::fs::remove_dir_all(updates());
             let test = std::env::var("STARLING_UPDATE_TEST")
