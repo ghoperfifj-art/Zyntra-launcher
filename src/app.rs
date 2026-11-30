@@ -917,7 +917,11 @@ impl App {
     fn friends_page(&mut self, ctx: &egui::Context, ui: &mut Ui, body: Rect) {
         let left = Rect::from_min_size(body.min, vec2(370.0, body.height()));
         let right = Rect::from_min_max(Pos2::new(left.right() + GAP, body.top()), body.max);
-        let server = Rect::from_min_size(Pos2::new(right.left(), right.bottom() - 210.0), vec2(right.width(), 210.0));
+        // Taller while closed: the operator rights row, and the friends to tick under it.
+        let closed = !matches!(*self.hub.host.lock().unwrap(), friends::HostState::On(_) | friends::HostState::Starting(_));
+        let picking = closed && self.cfg.server_ops == OpsChoice::Picked;
+        let height = 210.0 + if closed { 46.0 } else { 0.0 } + if picking { 30.0 } else { 0.0 };
+        let server = Rect::from_min_size(Pos2::new(right.left(), right.bottom() - height), vec2(right.width(), height));
         let details = Rect::from_min_max(right.min, Pos2::new(right.right(), server.top() - GAP));
         self.friends_list(ctx, ui, left);
         self.friend_details(ctx, ui, details);
