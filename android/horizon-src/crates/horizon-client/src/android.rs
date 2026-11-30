@@ -687,6 +687,12 @@ fn hide_from_gallery(home: &Path) {
 /// The game folder: shared storage's once allowed (and what the player made in the app's own
 /// files moved there the first time), else the app's own files. Notes for the log, which
 /// starts after. GameFolder.choose (Java) makes the same choice for the Files app.
+/// Zyntra started the game: its nickname is in horizon-args.txt.
+pub fn zyntra_started(private: &Path) -> bool {
+    std::fs::read_to_string(private.join("horizon-args.txt"))
+        .is_ok_and(|text| text.lines().any(|line| line.trim().starts_with("ZYNTRA_NICK=")))
+}
+
 fn game_folder(private: &Path, notes: &mut Vec<String>) -> PathBuf {
     let Some(shared) = SHARED_FOLDER.get() else {
         return private.to_path_buf();
@@ -1551,9 +1557,17 @@ pub fn main(
         .unwrap_or_else(|| PathBuf::from("/data/local/tmp/horizon"));
     let _ = std::fs::create_dir_all(&private);
     let mut notes = Vec::new();
-    let folder = game_folder(&private, &mut notes);
+    // Zyntra: started by Zyntra (ZYNTRA_NICK in horizon-args.txt), the game plays in the app's own
+    // folder, where Zyntra puts options, packs, skins and worlds: no shared folder, no profiles and
+    // no Starling launcher, Zyntra is the launcher.
+    let zyntra = zyntra_started(&private);
+    let folder = if zyntra { private.clone() } else { game_folder(&private, &mut notes) };
     // Horizon Android's launcher, or the game in the instance it chose: one of them a process.
-    let chosen = crate::ha_launcher::start(&private, &folder);
+    let chosen = if zyntra {
+        crate::ha_launcher::Start::Game(folder.clone())
+    } else {
+        crate::ha_launcher::start(&private, &folder)
+    };
     let home = match &chosen {
         crate::ha_launcher::Start::Game(instance) => instance.clone(),
         crate::ha_launcher::Start::Launcher => folder.clone(),

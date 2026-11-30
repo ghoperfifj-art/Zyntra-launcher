@@ -334,6 +334,10 @@ static LAUNCHER_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 
 /// The title screen's and the pause menu's Launcher button, before the game quits.
 pub fn back_to_launcher() {
+    // Zyntra: the game ends and Zyntra, which started it, is back; Starling's launcher never opens.
+    if std::env::var_os("ZYNTRA_NICK").is_some() {
+        return;
+    }
     let _ = std::fs::write(horizon_client::logging::private_home().join(OPEN), b"");
     LAUNCHER_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
 }

@@ -27,6 +27,9 @@ The game Zyntra for Android runs (`libhorizon_android.so`) and the phone's serve
 - `crates/horizon-game/src/main.rs`: on Android the server engine runs on a thread with the guest stack
   (the main thread's 8 MiB fails «calling thread needs 136 MiB of stack»).
 
+- `crates/horizon-client/src/android.rs`, `ha_launcher/mod.rs`: started by Zyntra, the game plays in the app's
+  own folder (no shared folder, no profiles) and never opens Starling's launcher: «Back» returns to Zyntra.
+
 ## Build (Windows, drive D)
 
 Needs the `aarch64-linux-android` Rust target, cargo-ndk, NDK 28.2.13676358.
