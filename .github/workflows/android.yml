@@ -128,7 +128,10 @@ jobs:
       - name: Exporters horizon-prepare compiles
         run: python3 tools/build_android_exporters.py || python tools/build_android_exporters.py
       - name: The game, horizon-ctl, horizon-prepare and horizon-server
-        run: cargo build --release -p horizon-game -p horizon-prepare -p horizon-server
+        run: |
+          cargo build --release -p horizon-game -p horizon-prepare -p horizon-server
+          cargo build --release -p horizon-client-lib --bin horizon-ctl
+          cargo run --release --locked -p cargo-horizon-mod -- wasm-std target/release/horizon-wasm-std.wasm
       - name: The game folder
         run: |
           cargo run --release -p xtask -- package "target/release/horizon-client${{ matrix.exe }}" "dist/${{ matrix.folder }}"
