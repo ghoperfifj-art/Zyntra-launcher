@@ -83,6 +83,7 @@ public class ServerService extends Service {
                     String line;
                     while ((line = r.readLine()) != null) {
                         if (line.contains("players online")) mLastList = line;
+                        android.util.Log.i("ZyntraServer", line);
                         log.write(line + "\n");
                         log.flush();
                     }
@@ -112,7 +113,9 @@ public class ServerService extends Service {
             int code = p.waitFor();
             console.close();
             Logger.appendToLog("Zyntra Horizon server exit code: " + code);
+            android.util.Log.i("ZyntraServer", "exit code " + code);
         } catch (Throwable t) {
+            android.util.Log.e("ZyntraServer", "start failed", t);
             try {
                 java.nio.file.Files.write(new File(dir, "zyntra-error.txt").toPath(), String.valueOf(t).getBytes());
             } catch (Exception ignored) {
@@ -144,6 +147,7 @@ public class ServerService extends Service {
             args.add("nogui");
             code = VMLauncher.launchJVM(args.toArray(new String[0]));
         } catch (Throwable t) {
+            android.util.Log.e("ZyntraServer", "start failed", t);
             try {
                 java.nio.file.Files.write(new File(dir, "zyntra-error.txt").toPath(), String.valueOf(t).getBytes());
             } catch (Exception ignored) {
