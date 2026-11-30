@@ -40,9 +40,9 @@ jobs:
       - name: The game and the server engine
         working-directory: android/horizon-src
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_GAME }}
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
         run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_GAME" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_GAME"
           cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-android
           cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-client --bin horizon-client --no-default-features
       - name: The starling module (Java bridge, assets, launchers)
