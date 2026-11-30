@@ -29,6 +29,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      # Compiled crates are kept between runs: only what changed is built again.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: android/horizon-src
+          key: android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -121,6 +126,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: android/horizon-src
+          key: ${{ matrix.folder }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

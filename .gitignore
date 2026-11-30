@@ -23,3 +23,7 @@ SEO-GEO-plan.md
 
 # Android: jars the build needs are part of the sources
 !android/**/*.jar
+
+# Local memory server (cotrail)
+.mcp.json
+CLAUDE.local.md
