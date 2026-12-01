@@ -16,6 +16,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,10 @@ public final class FriendsHub {
     private static final long INVITE_POLL_MS = 2 * 60 * 1000;
     /** A friend with no status for this long is offline. */
     private static final long STALE_SECS = 7 * 60;
+    /** Skins: sent again within ntfy.sh's 12-hour cache, read every few minutes (as friends.rs). */
+    private static final long SKIN_REPEAT_MS = 6 * 60 * 60 * 1000;
+    private static final long SKIN_POLL_MS = 5 * 60 * 1000;
+    private static final int SKIN_MAX = 4000;
 
     public static final class Friend {
         public final String code;
@@ -84,8 +89,14 @@ public final class FriendsHub {
     private Runnable mListener;
     private boolean mStarted;
 
+    /** This player's skin (ZyntraGame.skinFile) and where friends' skins go, `<nickname>.png`. */
+    private final File mSkin;
+    public final File skinsDir;
+
     private FriendsHub(Context context) {
         mPrefs = context.getSharedPreferences("zyntra_friends", Context.MODE_PRIVATE);
+        mSkin = ZyntraGame.skinFile(context);
+        skinsDir = new File(context.getFilesDir(), "friend-skins");
         String saved = mPrefs.getString("code", null);
         if (saved == null) {
             saved = newCode();
@@ -130,6 +141,60 @@ public final class FriendsHub {
 
     private static String topic(String code) {
         return "zyntra" + code.replace("-", "").toLowerCase(Locale.ROOT);
+    }
+
+    /** This player's skin for friends: {"slim":bool,"png":"<base64>"}. */
+    private static String skinTopic(String code) {
+        return "zyntraskin" + code.replace("-", "").toLowerCase(Locale.ROOT);
+    }
+
+    /** The skin as friends get it, or null without one (or too big for ntfy.sh's text). */
+    private String skinMessage() {
+        try {
+            if (!mSkin.exists()) return null;
+            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(mSkin.getAbsolutePath());
+            if (b == null || b.getWidth() != 64 || (b.getHeight() != 64 && b.getHeight() != 32)) return null;
+            java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, png);
+            boolean slim = net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF.getBoolean(ZyntraGame.SKIN_SLIM, false);
+            String message = new JSONObject().put("slim", slim)
+                    .put("png", android.util.Base64.encodeToString(png.toByteArray(), android.util.Base64.NO_WRAP)).toString();
+            return message.length() <= SKIN_MAX ? message : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Friends' latest skins into skinsDir, named by their nickname (as friends.rs on the PC). */
+    private void pollSkins() throws Exception {
+        List<Friend> list = friends();
+        if (list.isEmpty()) return;
+        StringBuilder topics = new StringBuilder();
+        for (Friend f : list) {
+            if (topics.length() > 0) topics.append(',');
+            topics.append(skinTopic(f.code));
+        }
+        Map<String, JSONObject> latest = new HashMap<>();
+        for (JSONObject line : get(topics + "/json?poll=1&since=12h")) {
+            JSONObject was = latest.get(line.optString("topic"));
+            if (was == null || was.optLong("time") <= line.optLong("time")) latest.put(line.optString("topic"), line);
+        }
+        skinsDir.mkdirs();
+        for (Friend f : list) {
+            JSONObject line = latest.get(skinTopic(f.code));
+            if (line == null || f.name == null || !f.name.matches("[A-Za-z0-9_]+")) continue;
+            try {
+                JSONObject skin = new JSONObject(line.optString("message"));
+                byte[] png = android.util.Base64.decode(skin.getString("png"), android.util.Base64.DEFAULT);
+                android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                if (b == null || b.getWidth() != 64 || (b.getHeight() != 64 && b.getHeight() != 32)) continue;
+                java.nio.file.Files.write(new File(skinsDir, f.name + ".png").toPath(), png);
+                File slim = new File(skinsDir, f.name + ".slim");
+                if (skin.optBoolean("slim")) java.nio.file.Files.write(slim.toPath(), new byte[0]);
+                else slim.delete();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private static String inviteTopic(String code) {
@@ -276,8 +341,8 @@ public final class FriendsHub {
     }
 
     private void loop() {
-        String sent = null;
-        long sentAt = 0, polledAt = 0, invitesAt = 0;
+        String sent = null, skinSent = null;
+        long sentAt = 0, polledAt = 0, invitesAt = 0, skinSentAt = 0, skinsAt = 0;
         while (true) {
             try {
                 // «I added you» to friends added on this phone.
@@ -298,6 +363,16 @@ public final class FriendsHub {
                     post(topic(code), me);
                     sent = me;
                     sentAt = t;
+                }
+                String skin = skinMessage();
+                if (skin != null && (!skin.equals(skinSent) || t - skinSentAt >= SKIN_REPEAT_MS)) {
+                    skinSent = skin;
+                    skinSentAt = t;
+                    post(skinTopic(code), skin);
+                }
+                if (t - skinsAt >= SKIN_POLL_MS && !mSeen.isEmpty()) {
+                    skinsAt = t;
+                    pollSkins();
                 }
                 if (t - invitesAt >= INVITE_POLL_MS) {
                     invitesAt = t;

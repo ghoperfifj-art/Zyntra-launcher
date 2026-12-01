@@ -44,6 +44,10 @@ pub struct Build {
 pub fn dir(game_dir: &Path) -> PathBuf {
     game_dir.join("horizon")
 }
+/// Friends' skins (friends.rs), which Horizon puts on their players (ZYNTRA_FRIEND_SKINS).
+pub fn friend_skins_dir(game_dir: &Path) -> PathBuf {
+    dir(game_dir).join("friend-skins")
+}
 /// Horizon's game folder (options.txt, horizon-mods/, resourcepacks/, shaderpacks/).
 pub fn game_folder(game_dir: &Path) -> PathBuf {
     bin_dir(game_dir)
@@ -467,6 +471,8 @@ pub fn launch(
     if let Some(server) = player.server {
         cmd.arg("--server").arg(server);
     }
+    // Friends' skins on their players, on servers that send none (offline ones).
+    cmd.env("ZYNTRA_FRIEND_SKINS", friend_skins_dir(game_dir));
     // Horizon draws this skin on the offline local player, in worlds and on servers.
     match player.skin.map(|path| crate::skin::load(path).map(|_| path)) {
         Some(Ok(path)) => {

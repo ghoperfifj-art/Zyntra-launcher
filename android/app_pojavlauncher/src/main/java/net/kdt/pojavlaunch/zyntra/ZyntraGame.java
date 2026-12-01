@@ -38,6 +38,8 @@ public final class ZyntraGame {
         StringBuilder args = new StringBuilder("# Written by Zyntra before each start.\n");
         String nick = ZyntraHome.nick();
         if (!nick.isEmpty()) args.append("ZYNTRA_NICK=").append(nick).append("\n--name\n").append(nick).append('\n');
+        // Friends' skins on their players, on servers that send none (FriendsHub fetches them).
+        args.append("ZYNTRA_FRIEND_SKINS=").append(FriendsHub.get(ctx).skinsDir.getAbsolutePath()).append('\n');
         File skin = skinFile(ctx);
         if (skin.exists()) {
             args.append("HORIZON_OFFLINE_SKIN=").append(skin.getAbsolutePath()).append('\n');

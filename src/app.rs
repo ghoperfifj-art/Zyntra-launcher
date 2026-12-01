@@ -836,6 +836,13 @@ impl App {
         me.mods = installed.iter().filter(|i| i.enabled == Some(true)).map(|i| friends::ModRef { id: i.id.clone(), name: i.name.clone() }).collect();
         me.native = installed.iter().filter(|i| i.kind == "Нативный").map(|i| i.name.clone()).collect();
         me.face = friends::face_hex(&skin);
+        // The skin for friends, as small a PNG as it gets (ntfy.sh carries it as text).
+        let mut png = Vec::new();
+        let encoder = image::codecs::png::PngEncoder::new_with_quality(&mut png, image::codecs::png::CompressionType::Best, image::codecs::png::FilterType::Adaptive);
+        if skin.write_with_encoder(encoder).is_ok() {
+            *self.hub.skin.lock().unwrap() = Some((png, self.cfg.skin_slim));
+        }
+        *self.hub.skins_dir.lock().unwrap() = Some(horizon::friend_skins_dir(&self.cfg.game_dir));
         let mut allowed = vec![self.cfg.nickname.clone()];
         allowed.extend(self.cfg.friends.iter().filter(|f| !f.name.is_empty()).map(|f| f.name.clone()));
         allowed.sort();
@@ -1806,7 +1813,15 @@ impl App {
                 st.hz_loading = true;
                 let (state, ctx) = (self.mods_state.clone(), ctx.clone());
                 std::thread::spawn(move || {
-                    let result = hz_mods::fetch_index().map_err(|e| format!("Каталог Horizon недоступен: {e:#}"));
+                    let result = hz_mods::fetch_index().map_err(|e| {
+                        let e = format!("{e:#}");
+                        // horizon-rust's registry went with the project (Sunrise's lists mods for its own builds only).
+                        if e.contains("404") {
+                            "Общего каталога модов для этой версии Horizon сейчас нет: прежний закрылся вместе с проектом Horizon. Дополнения Zyntra выше работают.".to_owned()
+                        } else {
+                            format!("Каталог Horizon недоступен: {e}")
+                        }
+                    });
                     let mut st = state.lock().unwrap();
                     st.hz_index = Some(result);
                     st.hz_loading = false;

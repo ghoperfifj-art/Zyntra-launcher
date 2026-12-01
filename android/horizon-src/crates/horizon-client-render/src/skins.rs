@@ -772,6 +772,32 @@ pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
     })
     .as_ref()
 }
+/// Zyntra: a friend's skin, which Zyntra keeps in `ZYNTRA_FRIEND_SKINS` as `<name>.png` (and
+/// `<name>.slim` for the slim model), for offline servers that send no skins. Read again when the
+/// file changes.
+pub fn zyntra_friend_skin(name: &str) -> Option<(Vec<u8>, bool)> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Cached = (std::time::SystemTime, Option<(Vec<u8>, bool)>);
+    static CACHE: OnceLock<Mutex<HashMap<String, Cached>>> = OnceLock::new();
+    let dir = std::path::PathBuf::from(std::env::var_os("ZYNTRA_FRIEND_SKINS").filter(|d| !d.is_empty())?);
+    if name.is_empty() || name.contains(['/', '\\', '.']) {
+        return None;
+    }
+    let path = dir.join(format!("{name}.png"));
+    let changed = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+    let mut cache = CACHE.get_or_init(Mutex::default).lock().ok()?;
+    if let Some((when, skin)) = cache.get(name)
+        && *when == changed
+    {
+        return skin.clone();
+    }
+    let model = if dir.join(format!("{name}.slim")).exists() { "slim" } else { "classic" };
+    let skin = read_offline_skin(&path, model).ok();
+    cache.insert(name.to_owned(), (changed, skin.clone()));
+    skin
+}
+
 fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, bool), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let (w, h, rgba) = crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string())?;

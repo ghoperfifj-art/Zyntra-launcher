@@ -6320,6 +6320,13 @@ impl Game<'_> {
             entries.push((local, textures));
             from_elyby.insert(local);
         }
+        // Zyntra: friends' skins Zyntra brought (ZYNTRA_FRIEND_SKINS), for the players an offline
+        // server sends none of: put on after the server's and Ely.by's.
+        let zyntra_friends: Vec<(u128, String)> = if online_mode {
+            Vec::new()
+        } else {
+            names.iter().filter(|(uuid, _)| *uuid != local).cloned().collect()
+        };
         if !online_mode {
             for (uuid, name) in names {
                 if entries.iter().any(|(u, t)| *u == uuid && t.skin.is_some()) {
@@ -6381,6 +6388,22 @@ impl Game<'_> {
                 slim.insert(local);
             }
             resolved.push((local, OFFLINE.into()));
+        }
+        for (uuid, name) in zyntra_friends {
+            if resolved.iter().any(|(u, _)| *u == uuid) {
+                continue;
+            }
+            let Some((rgba, is_slim)) = horizon_client::skins::zyntra_friend_skin(&name) else {
+                continue;
+            };
+            let location = format!("zyntra/friend_{uuid:032x}");
+            if !self.skin_slots.contains(&location) || !self.gui.atlas.sprites.contains_key(&location) {
+                self.store_skin(location.clone(), rgba);
+            }
+            if is_slim {
+                slim.insert(uuid);
+            }
+            resolved.push((uuid, location));
         }
         // An offline name's cape from the launcher, where the profile has none.
         if !capes.contains_key(&local)

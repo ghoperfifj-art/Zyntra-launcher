@@ -258,6 +258,11 @@ fn restore_crate_attrs(source: &Path, hidden: &Hidden, into: Option<&Path>) -> R
 /// Builds Horizon with the selected native mods. Long the first time (the whole game compiles),
 /// much shorter after (only what changed).
 pub fn build(game_dir: &Path, task: &Task) -> Result<()> {
+    // horizon-rust/horizon and horizon-mixins, which the build compiles from, are gone; Zyntra's
+    // Horizon (Starling 0.9.0) has no native-mod build of its own yet.
+    if net::get_json::<Value>(RELEASE_API).is_err() {
+        bail!("Нативные моды сейчас недоступны: исходники Horizon и horizon-mixins, из которых они собирались, удалены вместе с проектом Horizon.");
+    }
     let installed = horizon::installed(game_dir).context("Сначала установи Horizon: выбери «Horizon 26.3» и нажми «Играть»")?;
     let mods = selected(game_dir);
     if mods.is_empty() {

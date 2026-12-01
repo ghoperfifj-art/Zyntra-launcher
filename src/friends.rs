@@ -31,6 +31,11 @@ const STALE_SECS: u64 = 7 * 60;
 /// Friend requests wait on ntfy.sh for its cache time; read this often, this far back.
 const INVITE_POLL: Duration = Duration::from_secs(2 * 60);
 const INVITE_SINCE: &str = "12h";
+/// Skins: sent again within ntfy.sh's 12-hour cache, read every few minutes.
+const SKIN_REPEAT: Duration = Duration::from_secs(6 * 60 * 60);
+const SKIN_POLL: Duration = Duration::from_secs(5 * 60);
+/// ntfy.sh keeps a message as text up to 4096 bytes.
+const SKIN_MAX: usize = 4000;
 pub const SERVER_PORT: u16 = 25590;
 const NO_TUNNEL: &str = "Связь пропала: включи VPN и открой сервер снова";
 
@@ -133,6 +138,10 @@ pub struct Hub {
     seen: Mutex<HashMap<String, (Presence, u64)>>,
     pub error: Mutex<Option<String>>,
     pub host: Mutex<HostState>,
+    /// This player's skin for friends: PNG and slim, set by the launcher.
+    pub skin: Mutex<Option<(Vec<u8>, bool)>>,
+    /// Where friends' skins go, `<nickname>.png` (and `.slim`), for Horizon (ZYNTRA_FRIEND_SKINS).
+    pub skins_dir: Mutex<Option<PathBuf>>,
     /// Nicknames allowed on the server: this player and their friends.
     pub allowed: Mutex<Vec<String>>,
     /// Who is an operator on the server that is open.
@@ -181,6 +190,54 @@ pub fn parse_code(input: &str) -> Option<String> {
 
 fn topic(code: &str) -> String {
     format!("zyntra{}", code.replace('-', "").to_ascii_lowercase())
+}
+
+/// This player's skin, for friends: `{"slim":bool,"png":"<base64>"}`.
+fn skin_topic(code: &str) -> String {
+    format!("zyntraskin{}", code.replace('-', "").to_ascii_lowercase())
+}
+
+#[derive(Serialize, Deserialize)]
+struct SkinMessage {
+    slim: bool,
+    png: String,
+}
+
+const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn base64_encode(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(B64[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0);
+    for c in text.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+        acc = (acc << 6) | B64.iter().position(|b| *b == c)? as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// A nickname as a file name, or None when it could step out of the folder.
+fn skin_file_name(name: &str) -> Option<&str> {
+    (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(name)
 }
 
 /// Where others leave "I added you" for this code; only its owner reads it.
@@ -234,6 +291,8 @@ impl Hub {
             seen: Mutex::default(),
             error: Mutex::default(),
             host: Mutex::new(HostState::Off),
+            skin: Mutex::default(),
+            skins_dir: Mutex::default(),
             allowed: Mutex::default(),
             ops: Mutex::default(),
             tunnel: Mutex::default(),
@@ -265,6 +324,65 @@ impl Hub {
             .body(serde_json::to_string(me)?)
             .send()?
             .error_for_status()?;
+        Ok(())
+    }
+
+    fn publish_skin(&self, png: &[u8], slim: bool) -> Result<()> {
+        let message = serde_json::to_string(&SkinMessage { slim, png: base64_encode(png) })?;
+        if message.len() > SKIN_MAX {
+            bail!("скин слишком большой для отправки друзьям");
+        }
+        crate::net::client()
+            .post(format!("{NTFY}/{}", skin_topic(&self.code)))
+            .timeout(Duration::from_secs(15))
+            .body(message)
+            .send()?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    /// Friends' latest skins into `skins_dir`, named by their nickname.
+    fn poll_skins(&self) -> Result<()> {
+        let Some(dir) = self.skins_dir.lock().unwrap().clone() else { return Ok(()) };
+        let codes = self.friends.lock().unwrap().clone();
+        if codes.is_empty() {
+            return Ok(());
+        }
+        let topics: Vec<String> = codes.iter().map(|c| skin_topic(c)).collect();
+        let body = crate::net::client()
+            .get(format!("{NTFY}/{}/json?poll=1&since=12h", topics.join(",")))
+            .timeout(Duration::from_secs(15))
+            .send()?
+            .error_for_status()?
+            .text()?;
+        let mut latest: HashMap<String, (u64, String)> = HashMap::new();
+        for line in body.lines().filter_map(|l| serde_json::from_str::<Line>(l).ok()).filter(|l| l.event == "message") {
+            if latest.get(&line.topic).is_none_or(|(time, _)| *time <= line.time) {
+                latest.insert(line.topic.clone(), (line.time, line.message));
+            }
+        }
+        fs::create_dir_all(&dir)?;
+        let seen = self.seen.lock().unwrap().clone();
+        for code in &codes {
+            let Some((_, message)) = latest.get(&skin_topic(code)) else { continue };
+            let Some(name) = seen.get(code).and_then(|(p, _)| skin_file_name(&p.name).map(str::to_owned)) else { continue };
+            let Ok(skin) = serde_json::from_str::<SkinMessage>(message) else { continue };
+            let Some(png) = base64_decode(&skin.png) else { continue };
+            // Only a real 64x64 or 64x32 skin.
+            if image::load_from_memory(&png).ok().is_none_or(|i| i.width() != 64 || !matches!(i.height(), 32 | 64)) {
+                continue;
+            }
+            let path = dir.join(format!("{name}.png"));
+            if fs::read(&path).ok().as_deref() != Some(&png[..]) {
+                fs::write(&path, &png)?;
+            }
+            let slim = dir.join(format!("{name}.slim"));
+            if skin.slim {
+                fs::write(slim, b"")?;
+            } else {
+                fs::remove_file(slim).ok();
+            }
+        }
         Ok(())
     }
 
@@ -327,6 +445,8 @@ impl Hub {
             let mut sent: Option<(Presence, Instant)> = None;
             let mut polled: Option<Instant> = None;
             let mut invites_polled: Option<Instant> = None;
+            let mut skin_sent: Option<((Vec<u8>, bool), Instant)> = None;
+            let mut skins_polled: Option<Instant> = None;
             loop {
                 let pending: Vec<String> = std::mem::take(&mut *self.invites.lock().unwrap());
                 for (i, to) in pending.iter().enumerate() {
@@ -354,6 +474,16 @@ impl Hub {
                             sent = Some((Presence::default(), Instant::now()));
                         }
                     }
+                }
+                let skin = self.skin.lock().unwrap().clone();
+                if let Some(skin) = skin.filter(|s| skin_sent.as_ref().is_none_or(|(last, at)| last != s || at.elapsed() >= SKIN_REPEAT)) {
+                    // Sent or not (too big, no network): again at the next repeat, not every second.
+                    self.publish_skin(&skin.0, skin.1).ok();
+                    skin_sent = Some((skin, Instant::now()));
+                }
+                if skins_polled.is_none_or(|t| t.elapsed() >= SKIN_POLL) && !self.seen.lock().unwrap().is_empty() {
+                    skins_polled = Some(Instant::now());
+                    self.poll_skins().ok();
                 }
                 if self.refresh.swap(false, Ordering::Relaxed) || polled.is_none_or(|t| t.elapsed() >= POLL) {
                     polled = Some(Instant::now());

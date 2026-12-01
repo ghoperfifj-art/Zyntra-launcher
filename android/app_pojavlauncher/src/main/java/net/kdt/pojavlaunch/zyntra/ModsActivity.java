@@ -155,7 +155,11 @@ public class ModsActivity extends Activity {
                     }
                     mMain.post(() -> show(hits));
                 } catch (Exception e) {
-                    mMain.post(() -> mStatus.setText("Нет связи с каталогом Horizon: " + e.getMessage()));
+                    String why = String.valueOf(e.getMessage());
+                    // horizon-rust's registry went with the project; Sunrise's lists mods for its own builds only.
+                    mMain.post(() -> mStatus.setText(why.contains("404") || e instanceof java.io.FileNotFoundException
+                            ? "Общего каталога модов для этой версии Horizon сейчас нет: прежний закрылся вместе с проектом Horizon."
+                            : "Нет связи с каталогом Horizon: " + why));
                 }
             }).start();
             return;
