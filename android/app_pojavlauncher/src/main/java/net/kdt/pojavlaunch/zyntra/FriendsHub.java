@@ -247,6 +247,9 @@ public final class FriendsHub {
         me.put("face", "");
         if (mAddress != null) {
             me.put("address", mAddress);
+            // Friends on Stealth VPN join this address directly.
+            String direct = ZyntraServer.directAddress();
+            if (direct != null) me.put("direct", direct);
             // A phone's server is a Java one: guests join with this version.
             // A Horizon server takes Horizon guests (and Java 26.3); a Java one, its version.
             me.put("horizon", ZyntraServer.horizon());

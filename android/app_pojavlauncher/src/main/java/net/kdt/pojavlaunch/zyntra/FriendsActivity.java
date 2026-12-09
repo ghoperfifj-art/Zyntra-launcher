@@ -448,11 +448,25 @@ public class FriendsActivity extends Activity {
         c.addView(note);
         if (address != null && block == null) {
             final String target = address;
+            final String direct = hosting ? p.optString("direct", "") : "";
             final boolean horizon = p.optBoolean("horizon");
             final String gameId = p.optString("game_id");
             join.setOnClickListener(v -> {
                 dialog.dismiss();
-                join(target, horizon, gameId);
+                // Directly over Stealth VPN when both are on it and the server answers, else the tunnel.
+                new Thread(() -> {
+                    String chosen = target;
+                    if (!direct.isEmpty() && direct.contains(":") && ZyntraServer.vpnAddress() != null) {
+                        try (java.net.Socket probe = new java.net.Socket()) {
+                            int colon = direct.lastIndexOf(':');
+                            probe.connect(new java.net.InetSocketAddress(direct.substring(0, colon), Integer.parseInt(direct.substring(colon + 1))), 1500);
+                            chosen = direct;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    final String to = chosen;
+                    runOnUiThread(() -> join(to, horizon, gameId));
+                }).start();
             });
         }
         Button remove = pill("Удалить из друзей");

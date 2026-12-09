@@ -62,8 +62,11 @@ pub struct Presence {
     pub mods: Vec<ModRef>,
     /// Native mods of this player's build: their own client only.
     pub native: Vec<String>,
-    /// bore.pub:PORT while their server is open.
+    /// bore.pub:PORT while their server is open (or `direct`, when the tunnel could not open).
     pub address: Option<String>,
+    /// The server's address inside Stealth VPN (10.8.x.x:PORT): friends on the same VPN server
+    /// join it directly, without the tunnel.
+    pub direct: Option<String>,
     /// Face and hat, 8×8 RGB as hex.
     pub face: String,
     /// While their server is open: its world, who is on it and how many fit.
@@ -504,6 +507,7 @@ impl Hub {
         me.offline = true;
         me.playing = false;
         me.address = None;
+        me.direct = None;
         self.publish(&me).ok();
     }
 
@@ -517,7 +521,11 @@ impl Hub {
         let dir = server_folder(game_dir, version.as_deref());
         match self.open_server(game_dir, &dir, plan, task) {
             Ok(address) => {
-                self.me.lock().unwrap().address = Some(address.clone());
+                {
+                    let mut me = self.me.lock().unwrap();
+                    me.address = Some(address.clone());
+                    me.direct = vpn_address().map(|ip| format!("{ip}:{SERVER_PORT}"));
+                }
                 *self.host.lock().unwrap() = HostState::On(address);
                 self.clone().watch_server(game_dir, dir);
                 Ok(())
@@ -695,11 +703,29 @@ impl Hub {
             let mut host = hub.host.lock().unwrap();
             if matches!(*host, HostState::On(_)) {
                 eprintln!("Туннель закрыт: {reason}");
+                // Friends on Stealth VPN keep playing by its address.
+                let direct = hub.me.lock().unwrap().direct.clone();
+                if let Some(direct) = direct {
+                    *host = HostState::On(direct.clone());
+                    hub.me.lock().unwrap().address = Some(direct);
+                    return;
+                }
                 *host = HostState::Failed(NO_TUNNEL.into());
                 drop(host);
                 hub.stop_server();
             }
-        })?;
+        });
+        let tunnel = match tunnel {
+            Ok(tunnel) => tunnel,
+            // No tunnel (bore.pub down): friends on Stealth VPN still get in by its address.
+            Err(e) => match vpn_address() {
+                Some(ip) => {
+                    state("Туннель недоступен: сервер открыт только для друзей в Stealth VPN");
+                    return Ok(format!("{ip}:{SERVER_PORT}"));
+                }
+                None => return Err(e),
+            },
+        };
         let address = tunnel.address.clone();
         *self.tunnel.lock().unwrap() = Some(tunnel);
         Ok(address)
@@ -709,6 +735,7 @@ impl Hub {
         {
             let mut me = self.me.lock().unwrap();
             me.address = None;
+            me.direct = None;
             me.world.clear();
             me.players.clear();
             me.max_players = 0;
@@ -782,6 +809,28 @@ fn parse_list(text: &str) -> Option<(Vec<String>, u32)> {
     let (head, names) = line.split_once(" players online:")?;
     let max = head.rsplit([' ', '/']).next()?.parse().ok()?;
     Some((names.split(',').map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned).collect(), max))
+}
+
+/// This computer's address inside Stealth VPN (10.8.x.x), which its server gives each client and
+/// forwards between them: players on one VPN server reach each other as on one network. The
+/// source address the system picks for the VPN server's own address; nothing is sent.
+pub fn vpn_address() -> Option<std::net::Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    socket.connect(("10.8.1.1", 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if ip.octets()[0] == 10 && ip.octets()[1] == 8 => Some(ip),
+        _ => None,
+    }
+}
+
+/// Where to join a friend's server: its VPN address when this computer is on Stealth VPN too and
+/// the server answers there, else the tunnel's address.
+pub fn join_address(presence: &Presence, tunnel: &str) -> String {
+    let direct = presence.direct.as_deref().filter(|_| vpn_address().is_some()).and_then(|d| {
+        let addr: SocketAddr = d.parse().ok()?;
+        TcpStream::connect_timeout(&addr, Duration::from_millis(1500)).ok().map(|_| d.to_owned())
+    });
+    direct.unwrap_or_else(|| tunnel.to_owned())
 }
 
 /// The id an offline server gives a nickname: name-based (version 3) and case-sensitive.
@@ -858,7 +907,9 @@ fn write_properties(dir: &Path, world: &str, plan: &ServerPlan, version: &str) -
         ("online-mode", "false"),
         ("white-list", "true"),
         ("enforce-whitelist", "true"),
-        ("server-ip", "127.0.0.1"),
+        // Also on Stealth VPN's address, for friends on the same VPN server (the whitelist decides who
+        // gets in, as through the tunnel); only this computer otherwise.
+        ("server-ip", if vpn_address().is_some() { "" } else { "127.0.0.1" }),
         ("server-port", port.as_str()),
         ("max-players", max.as_str()),
         ("level-name", world),
@@ -978,7 +1029,7 @@ fn apply_settings(path: &Path, world: &str, plan: &ServerPlan) -> Result<()> {
     let text = fs::read_to_string(path).with_context(|| format!("Нет {}", path.display()))?;
     let (mut section, mut lines) = (String::new(), Vec::new());
     let settings: [(&str, &str, String); 7] = [
-        ("[server]", "bind", "\"127.0.0.1\"".to_owned()),
+        ("[server]", "bind", if vpn_address().is_some() { "\"0.0.0.0\"" } else { "\"127.0.0.1\"" }.to_owned()),
         ("[server]", "max_players", plan.max_players.to_string()),
         ("[server]", "whitelist", "true".to_owned()),
         ("[server]", "enforce_whitelist", "true".to_owned()),

@@ -1083,6 +1083,8 @@ impl App {
                 };
                 let mut c = child_ui(ui, button, "friend_join", Layout::top_down(Align::Min));
                 if primary(&mut c, "Присоединиться", button.size(), !self.task.running() && block.is_none()).clicked() {
+                    // Directly over Stealth VPN when both are on it, else through the tunnel.
+                    let address = if hosting { friends::join_address(&presence, &address) } else { address };
                     self.join_friend(ctx, &presence, &address, &host_name);
                 }
                 let default_note = if hosting { "Версия и моды настроятся сами".to_owned() } else { format!("Вход на сервер игрока {host_name}") };

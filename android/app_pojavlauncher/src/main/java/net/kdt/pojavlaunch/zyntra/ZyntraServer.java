@@ -143,7 +143,7 @@ public final class ZyntraServer {
             props.put("online-mode", "false");
             props.put("white-list", "true");
             props.put("enforce-whitelist", "true");
-            props.put("server-ip", "127.0.0.1");
+            props.put("server-ip", vpnAddress() != null ? "" : "127.0.0.1"); // also Stealth VPN's address (whitelist decides)
             props.put("server-port", String.valueOf(PORT));
             props.put("max-players", String.valueOf(maxPlayers));
             props.put("level-name", level);
@@ -177,20 +177,7 @@ public final class ZyntraServer {
             }
 
             stage(ui, State.STARTING, "Сервер: открываю доступ для друзей");
-            sTunnel = BoreTunnel.open(PORT, new BoreTunnel.Listener() {
-                @Override
-                public void moved(String address) {
-                    FriendsHub.get(activity).setHosting(address, level, null, maxPlayers, allowed(activity));
-                }
-
-                @Override
-                public void closed(String reason) {
-                    stop(activity);
-                    stage(ui, State.FAILED, "Связь пропала: включи VPN и открой сервер снова");
-                }
-            });
-            FriendsHub.get(activity).setHosting(sTunnel.address(), level, new JSONArray(), maxPlayers, allowed(activity));
-            stage(ui, State.ON, sTunnel.address());
+            openAccess(activity, level, maxPlayers, ui);
             watch(activity, level, maxPlayers, ui);
         } catch (Exception e) {
             stop(activity);
@@ -215,7 +202,7 @@ public final class ZyntraServer {
         props.put("online-mode", "false");
         props.put("white-list", "true");
         props.put("enforce-whitelist", "true");
-        props.put("server-ip", "127.0.0.1");
+        props.put("server-ip", vpnAddress() != null ? "" : "127.0.0.1"); // also Stealth VPN's address (whitelist decides)
         props.put("server-port", String.valueOf(PORT));
         props.put("max-players", String.valueOf(maxPlayers));
         props.put("level-name", level);
@@ -254,21 +241,64 @@ public final class ZyntraServer {
             Thread.sleep(1000);
         }
         stage(ui, State.STARTING, "Сервер: открываю доступ для друзей");
-        sTunnel = BoreTunnel.open(PORT, new BoreTunnel.Listener() {
-            @Override
-            public void moved(String address) {
-                FriendsHub.get(activity).setHosting(address, level, null, maxPlayers, allowed(activity));
-            }
-
-            @Override
-            public void closed(String reason) {
-                stop(activity);
-                stage(ui, State.FAILED, "Связь пропала: включи VPN и открой сервер снова");
-            }
-        });
-        FriendsHub.get(activity).setHosting(sTunnel.address(), level, new JSONArray(), maxPlayers, allowed(activity));
-        stage(ui, State.ON, sTunnel.address());
+        openAccess(activity, level, maxPlayers, ui);
         watch(activity, level, maxPlayers, ui);
+    }
+
+    /** The tunnel for friends anywhere; friends on Stealth VPN also get in by its address, and
+     *  only by it when bore.pub can't be reached (as friends.rs on the PC). */
+    private static void openAccess(Activity activity, String level, int maxPlayers, Runnable ui) throws Exception {
+        try {
+            sTunnel = BoreTunnel.open(PORT, new BoreTunnel.Listener() {
+                @Override
+                public void moved(String address) {
+                    FriendsHub.get(activity).setHosting(address, level, null, maxPlayers, allowed(activity));
+                }
+
+                @Override
+                public void closed(String reason) {
+                    sTunnel = null;
+                    String direct = directAddress();
+                    if (direct != null) {
+                        FriendsHub.get(activity).setHosting(direct, level, null, maxPlayers, allowed(activity));
+                        stage(ui, State.ON, direct + " (только Stealth VPN)");
+                        return;
+                    }
+                    stop(activity);
+                    stage(ui, State.FAILED, "Связь пропала: включи VPN и открой сервер снова");
+                }
+            });
+        } catch (Exception e) {
+            if (directAddress() == null) throw e;
+            sTunnel = null;
+        }
+        String address = hostAddress();
+        FriendsHub.get(activity).setHosting(address, level, new JSONArray(), maxPlayers, allowed(activity));
+        stage(ui, State.ON, sTunnel != null ? address : address + " (только Stealth VPN)");
+    }
+
+    /** Where friends join: the tunnel, or the VPN address without one. */
+    static String hostAddress() {
+        BoreTunnel tunnel = sTunnel;
+        return tunnel != null ? tunnel.address() : directAddress();
+    }
+
+    /** This phone's address inside Stealth VPN (10.8.x.x), which its server gives each client and
+     *  forwards between them; null off the VPN. Nothing is sent. */
+    static String vpnAddress() {
+        try (java.net.DatagramSocket socket = new java.net.DatagramSocket()) {
+            socket.connect(java.net.InetAddress.getByName("10.8.1.1"), 9);
+            String ip = socket.getLocalAddress().getHostAddress();
+            return ip != null && ip.startsWith("10.8.") ? ip : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The server's VPN address while it is open, for friends on the same VPN server. */
+    static String directAddress() {
+        String ip = vpnAddress();
+        return ip == null || sState == State.OFF ? null : ip + ":" + PORT;
     }
 
     public static boolean horizon() {
@@ -382,7 +412,8 @@ public final class ZyntraServer {
                 if (list != null && list.contains(":")) {
                     for (String n : list.substring(list.indexOf(':') + 1).split(",")) if (!n.trim().isEmpty()) players.put(n.trim());
                 }
-                if (sTunnel != null) FriendsHub.get(ctx).setHosting(sTunnel.address(), level, players, max, now);
+                String address = hostAddress();
+                if (address != null) FriendsHub.get(ctx).setHosting(address, level, players, max, now);
                 if (ui != null) ui.run();
             }
         }, "ZyntraServerWatch").start();
