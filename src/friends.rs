@@ -1028,7 +1028,11 @@ fn copy_world(from: &Path, to: &Path) -> Result<()> {
 fn apply_settings(path: &Path, world: &str, plan: &ServerPlan) -> Result<()> {
     let text = fs::read_to_string(path).with_context(|| format!("Нет {}", path.display()))?;
     let (mut section, mut lines) = (String::new(), Vec::new());
-    let settings: [(&str, &str, String); 7] = [
+    // The server shares the computer with the game: a smaller world around the players starts
+    // sooner and keeps it from falling behind (as write_properties does for Java servers).
+    let settings: [(&str, &str, String); 9] = [
+        ("[server]", "view_distance", "6".to_owned()),
+        ("[server]", "simulation_distance", "6".to_owned()),
         ("[server]", "bind", if vpn_address().is_some() { "\"0.0.0.0\"" } else { "\"127.0.0.1\"" }.to_owned()),
         ("[server]", "max_players", plan.max_players.to_string()),
         ("[server]", "whitelist", "true".to_owned()),
