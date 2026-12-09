@@ -26,23 +26,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Horizon's sources unchanged since a build that finished: its files come from that build.
+      - name: Horizon sources' version
+        id: tree
+        run: echo "hash=$(git rev-parse HEAD:android/horizon-src)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: android/starling/src/main
+          key: starling-${{ steps.tree.outputs.hash }}-${{ hashFiles('android/tools/sync_starling.py') }}
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           targets: aarch64-linux-android
       # Compiled crates are kept between runs: only what changed is built again.
       - uses: Swatinem/rust-cache@v2
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           workspaces: android/horizon-src
           key: android
       - uses: actions/setup-java@v4
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "25"
       - name: NDK and cargo-ndk
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_GAME" > /dev/null
           cargo install cargo-ndk --locked
       - name: The game and the server engine
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: android/horizon-src
         env:
           RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384"
@@ -51,6 +65,7 @@ jobs:
           cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-android
           cargo ndk -t arm64-v8a --platform 26 build --profile fast -p horizon-game --bin horizon-client --no-default-features --features horizon-extras
       - name: The starling module (Java bridge, assets, launchers)
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           python3 tools/sync_starling.py --ndk "$ANDROID_HOME/ndk/$NDK_GAME"
           cp horizon-src/target/aarch64-linux-android/fast/libhorizon_android.so starling/src/main/jniLibs/arm64-v8a/
@@ -125,27 +140,43 @@ jobs:
         working-directory: android/horizon-src
     steps:
       - uses: actions/checkout@v4
+      # Horizon's sources unchanged since a build that finished: its files come from that build.
+      - name: Horizon sources' version
+        id: tree
+        run: echo "hash=$(git rev-parse HEAD:android/horizon-src)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: android/horizon-src/dist/${{ matrix.folder }}.zip
+          key: ${{ matrix.folder }}-${{ steps.tree.outputs.hash }}
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.built.outputs.cache-hit != 'true'
       - uses: Swatinem/rust-cache@v2
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           workspaces: android/horizon-src
           key: ${{ matrix.folder }}
       - uses: actions/setup-java@v4
+        if: steps.built.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: "25"
       - name: Exporters horizon-prepare compiles
+        if: steps.built.outputs.cache-hit != 'true'
         run: python3 tools/build_android_exporters.py || python tools/build_android_exporters.py
       - name: The game, horizon-ctl, horizon-prepare and horizon-server
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           cargo build --release -p horizon-game -p horizon-prepare -p horizon-server
           cargo build --release -p horizon-client-lib --bin horizon-ctl
           cargo run --release --locked -p cargo-horizon-mod -- wasm-std target/release/horizon-wasm-std.wasm
       - name: The game folder
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           cargo run --release -p xtask -- package "target/release/horizon-client${{ matrix.exe }}" "dist/${{ matrix.folder }}"
           if [ "${{ matrix.exe }}" = ".exe" ]; then python tools/ci/fetch_dxc.py "dist/${{ matrix.folder }}"; fi
       - name: Zip
+        if: steps.built.outputs.cache-hit != 'true'
         working-directory: android/horizon-src/dist
         run: |
           if [ "${{ matrix.exe }}" = ".exe" ]; then
