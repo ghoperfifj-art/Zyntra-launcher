@@ -1,6 +1,6 @@
 [package]
 name = "zyntra"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 description = "Zyntra Launcher — лёгкий лаунчер Minecraft без рекламы, с поддержкой Horizon"
 license = "MIT"
