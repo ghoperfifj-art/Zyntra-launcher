@@ -33,6 +33,9 @@ The game Zyntra for Android runs (`libhorizon_android.so`) and the phone's serve
 - `crates/horizon-client-render/src/skins.rs`, `game/network/remote/mod.rs`: friends' skins from
   `ZYNTRA_FRIEND_SKINS` (`<name>.png`, `<name>.slim`) on players an offline server sends no skin for.
 
+- `crates/horizon-client/src/game/runtime/window_handler.rs`: with `ZYNTRA_LAUNCHER` set, a control socket
+  (Zyntra's zoom) does not make the window an agent's: the game grabs and hides the pointer as usual.
+
 ## Build (Windows, drive D)
 
 Needs the `aarch64-linux-android` Rust target, cargo-ndk, NDK 28.2.13676358.

@@ -380,7 +380,9 @@ impl ApplicationHandler for Game<'_> {
         // A game an agent started opens without the focus, as splitscreen's windows do: the
         // person keeps their keyboard and pointer until they click it (`unclaimed_window`).
         // X11 activates it anyway, and says so with a `Focused`.
-        let agent_started = self.options.control.is_some();
+        // Zyntra: its control socket is for the zoom; the person plays, so the window is theirs.
+        let agent_started =
+            self.options.control.is_some() && std::env::var_os("ZYNTRA_LAUNCHER").is_none();
         self.unclaimed_window = agent_started && !self.options.offscreen;
         // `--offscreen` renders into a texture: its window would only show white.
         let window_step = startup::step("window.create");

@@ -26,6 +26,21 @@ public final class ZyntraGame {
     private ZyntraGame() {
     }
 
+    /** The nickname as Horizon's chosen offline name (horizon-player.txt): its title screen and
+     *  single player read it there, not from --name (as horizon.rs on the PC). */
+    private static void setPlayerName(Context ctx, String nick) {
+        try {
+            File file = new File(ctx.getFilesDir(), "horizon-player.txt");
+            StringBuilder out = new StringBuilder("name:").append(nick).append("\nchosen:true\n");
+            if (file.exists()) {
+                for (String line : java.nio.file.Files.readAllLines(file.toPath(), java.nio.charset.StandardCharsets.UTF_8))
+                    if (!line.startsWith("name:") && !line.startsWith("chosen:") && !line.isEmpty()) out.append(line).append('\n');
+            }
+            java.nio.file.Files.write(file.toPath(), out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
     public static File skinFile(Context ctx) {
         return new File(ctx.getFilesDir(), "zyntra_skin.png");
     }
@@ -37,6 +52,7 @@ public final class ZyntraGame {
         ZyntraFine.apply(ctx, ZyntraFine.selected());
         StringBuilder args = new StringBuilder("# Written by Zyntra before each start.\n");
         String nick = ZyntraHome.nick();
+        if (!nick.isEmpty()) setPlayerName(ctx, nick);
         if (!nick.isEmpty()) args.append("ZYNTRA_NICK=").append(nick).append("\n--name\n").append(nick).append('\n');
         // Friends' skins on their players, on servers that send none (FriendsHub fetches them).
         args.append("ZYNTRA_FRIEND_SKINS=").append(FriendsHub.get(ctx).skinsDir.getAbsolutePath()).append('\n');

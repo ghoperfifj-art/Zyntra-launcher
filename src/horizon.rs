@@ -316,6 +316,24 @@ pub fn prepare(game_dir: &Path, manifest: Option<&Manifest>, java_override: &str
     Ok(())
 }
 
+/// `name:` and `chosen:true` in horizon-player.txt, keeping its other lines.
+fn set_player_name(game: &Path, name: &str) -> Result<()> {
+    let path = game.join("horizon-player.txt");
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|l| !l.starts_with("name:") && !l.starts_with("chosen:"))
+        .map(str::to_owned)
+        .collect();
+    lines.insert(0, format!("name:{name}"));
+    lines.insert(1, "chosen:true".to_owned());
+    let new = lines.join("\n") + "\n";
+    if new != text {
+        fs::write(&path, new)?;
+    }
+    Ok(())
+}
+
 pub struct Player<'a> {
     pub name: &'a str,
     pub skin: Option<&'a Path>,
@@ -459,10 +477,19 @@ pub fn launch(
         }
         None => bin.join(exe("horizon-client")),
     };
+    // The nickname as the player's chosen offline name: Horizon's title screen and single player
+    // read it from horizon-player.txt, not from --name.
+    if !player.name.is_empty() {
+        if let Err(e) = set_player_name(&bin, player.name) {
+            task.log(format!("Ник не записан в horizon-player.txt: {e:#}"));
+        }
+    }
     let mut cmd = Command::new(exe);
     // No HORIZON_MEMORY_LIMIT_MB: Horizon is native and manages its own memory, and newer
     // nightlies refuse to start under a limit sized for Java versions.
-    cmd.current_dir(&bin).env("HORIZON_HOME", &home);
+    // ZYNTRA_LAUNCHER: the control socket below is Zyntra's zoom, not an agent: the window is the
+    // player's, so Horizon grabs and hides the pointer in game.
+    cmd.current_dir(&bin).env("HORIZON_HOME", &home).env("ZYNTRA_LAUNCHER", "1");
     // The multiplayer name: without --name Horizon uses one it made up once and kept,
     // often the same "Player" for everyone, and a server lets only one of them in.
     if !player.name.is_empty() {
