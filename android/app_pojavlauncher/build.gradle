@@ -211,6 +211,35 @@ android {
     }
 }
 
+// Zyntra: the content mod made for Horizon (mods-src), which ZyntraBeasts.java unpacks.
+abstract class ZyntraBeastsZip extends DefaultTask {
+    @Internal abstract DirectoryProperty getMod()
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE) abstract ConfigurableFileCollection getFiles()
+    @OutputDirectory abstract DirectoryProperty getInto()
+
+    @TaskAction void pack() {
+        def root = mod.get().asFile.toPath()
+        new java.util.zip.ZipOutputStream(new File(into.get().asFile, "zyntra_beasts.zip").newOutputStream()).withCloseable { zip ->
+            files.files.sort().each { file ->
+                def entry = new java.util.zip.ZipEntry(root.relativize(file.toPath()).toString().replace('\\', '/'))
+                entry.setTimeLocal(java.time.LocalDateTime.of(1980, 2, 1, 0, 0))
+                zip.putNextEntry(entry)
+                zip.write(file.bytes)
+                zip.closeEntry()
+            }
+        }
+    }
+}
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def pack = tasks.register("${variant.name}ZyntraBeasts", ZyntraBeastsZip) {
+            mod = rootProject.file("../mods-src/zyntra_beasts")
+            files.from(fileTree(mod) { include "horizon-mod.toml", "icon.png", "assets/**", "data/**" })
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(pack, { it.into })
+    }
+}
+
 afterEvaluate {
     def componentJars = [
             ":forge_installer:jar",

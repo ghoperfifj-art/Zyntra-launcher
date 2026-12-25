@@ -1,0 +1,13 @@
+particle minecraft:snowflake ~3.00 ~0.15 ~0.00 0 0 0 0 1
+particle minecraft:snowflake ~2.66 ~0.15 ~1.39 0 0 0 0 1
+particle minecraft:snowflake ~1.70 ~0.15 ~2.47 0 0 0 0 1
+particle minecraft:snowflake ~0.36 ~0.15 ~2.98 0 0 0 0 1
+particle minecraft:snowflake ~-1.06 ~0.15 ~2.81 0 0 0 0 1
+particle minecraft:snowflake ~-2.25 ~0.15 ~1.99 0 0 0 0 1
+particle minecraft:snowflake ~-2.91 ~0.15 ~0.72 0 0 0 0 1
+particle minecraft:snowflake ~-2.91 ~0.15 ~-0.72 0 0 0 0 1
+particle minecraft:snowflake ~-2.25 ~0.15 ~-1.99 0 0 0 0 1
+particle minecraft:snowflake ~-1.06 ~0.15 ~-2.81 0 0 0 0 1
+particle minecraft:snowflake ~0.36 ~0.15 ~-2.98 0 0 0 0 1
+particle minecraft:snowflake ~1.70 ~0.15 ~-2.47 0 0 0 0 1
+particle minecraft:snowflake ~2.66 ~0.15 ~-1.39 0 0 0 0 1

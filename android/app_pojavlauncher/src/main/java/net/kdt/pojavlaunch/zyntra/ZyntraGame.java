@@ -2,6 +2,9 @@ package net.kdt.pojavlaunch.zyntra;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
 
 import net.kdt.pojavlaunch.Tools;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
@@ -49,6 +52,11 @@ public final class ZyntraGame {
      *  argument or NAME=value per line. The nickname (ZYNTRA_NICK makes the patched setup play
      *  offline with it), the skin, and the server to join, if any. */
     public static void startHorizon(Context ctx, String server) {
+        startHorizon(ctx, server, null);
+    }
+
+    /** `mods`: the content mods of that server, which its players have to have too. */
+    public static void startHorizon(Context ctx, String server, List<String> mods) {
         ZyntraFine.apply(ctx, ZyntraFine.selected());
         StringBuilder args = new StringBuilder("# Written by Zyntra before each start.\n");
         String nick = ZyntraHome.nick();
@@ -66,8 +74,19 @@ public final class ZyntraGame {
             out.write(args.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {
         }
-        ctx.startActivity(new Intent().setClassName(ctx, "io.github.juanluci.starling.LauncherActivity")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Context app = ctx.getApplicationContext();
+        List<String> needed = server != null && mods == null ? new ArrayList<>() : mods;
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                if (ZyntraBeasts.unpacks(app, needed)) main.post(() -> Toast.makeText(app, "Готовлю Zyntra Beasts…", Toast.LENGTH_SHORT).show());
+                ZyntraBeasts.beforeStart(app, needed);
+            } catch (Exception e) {
+                android.util.Log.e("ZyntraGame", "mods before the start", e);
+            }
+            main.post(() -> ctx.startActivity(new Intent().setClassName(ctx, "io.github.juanluci.starling.LauncherActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+        }).start();
     }
 
     /** Before a Java version starts: the skin pack and the brightness, in the game folder. */

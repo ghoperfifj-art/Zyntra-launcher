@@ -1,0 +1,10 @@
+execute as @e[type=zyntra_beasts:shardling,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:cinderling,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:rimeguard,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:rotling,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:voltwisp,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:gromm,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:ignar,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:krista,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:rotroot,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress
+execute as @e[type=zyntra_beasts:voltar,tag=!zb.dressed,tag=!zb.gone] at @s run function zyntra_beasts:body/dress

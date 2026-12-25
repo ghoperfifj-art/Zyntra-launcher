@@ -1,0 +1,1 @@
+{"type":"neoforge:add_spawns","biomes":"#zyntra_beasts:home_shardling","spawners":[{"type":"zyntra_beasts:shardling","weight":24,"minCount":1,"maxCount":3}]}

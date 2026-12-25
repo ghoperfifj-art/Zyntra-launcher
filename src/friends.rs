@@ -153,6 +153,9 @@ pub struct Hub {
     /// The running server.jar; its console is this process's standard input.
     java: Mutex<Option<Child>>,
     server_dir: Mutex<Option<PathBuf>>,
+    /// The content mods of this player's open server, and of the one they joined.
+    pub server_mods: Mutex<Option<Vec<ModRef>>>,
+    pub visit_mods: Mutex<Option<Vec<ModRef>>>,
     /// The open world in the server's folder and its place among the single-player worlds,
     /// where it is copied back when the server closes.
     world_sync: Mutex<Option<(PathBuf, PathBuf)>>,
@@ -301,6 +304,8 @@ impl Hub {
             tunnel: Mutex::default(),
             java: Mutex::default(),
             server_dir: Mutex::default(),
+            server_mods: Mutex::default(),
+            visit_mods: Mutex::default(),
             world_sync: Mutex::default(),
             refresh: AtomicBool::new(true),
             invites: Mutex::default(),
@@ -622,71 +627,7 @@ impl Hub {
             task.stage(s);
             *self.host.lock().unwrap() = HostState::Starting(s.to_owned());
         };
-        let exe = horizon::game_folder(game_dir).join(horizon::exe("horizon-server"));
-        fs::create_dir_all(dir)?;
-        let horizon_server = matches!(plan.kind, ServerKind::Horizon);
-        if horizon_server {
-            *self.server_dir.lock().unwrap() = Some(dir.to_owned());
-        }
-        if horizon_server && !dir.join("server.toml").exists() {
-            state("Сервер: создание мира");
-            let done = quiet(&exe)
-                .arg("--dir")
-                .arg(dir)
-                .args(["init", "--eula", "--world", "world", "--port", &SERVER_PORT.to_string(), "--whitelist", "--offline", "--yes"])
-                .status()
-                .context("Не удалось запустить horizon-server")?;
-            if !done.success() {
-                bail!("horizon-server не смог создать сервер");
-            }
-        }
-        state("Сервер: подготовка мира");
-        give_back_all(dir, &plan.saves);
-        let world = prepare_world(dir, &plan.saves, &plan.world)?;
-        // Single-player is where the world lives: a newer copy there replaces the server's.
-        let (on_server, in_saves) = (dir.join(&world), plan.saves.join(&world));
-        if is_newer(&in_saves, &on_server) {
-            if on_server.exists() {
-                fs::remove_dir_all(&on_server)?;
-            }
-            copy_world(&in_saves, &on_server).with_context(|| format!("Не удалось скопировать мир {world}"))?;
-        }
-        *self.world_sync.lock().unwrap() = Some((on_server, in_saves));
-        match &plan.kind {
-            ServerKind::Horizon => apply_settings(&dir.join("server.toml"), &world, &plan)?,
-            ServerKind::Java { version, .. } => {
-                // The player ticked the EULA box before the button could be pressed.
-                fs::write(dir.join("eula.txt"), "eula=true\n")?;
-                write_properties(dir, &world, &plan, version)?;
-            }
-        }
-        write_whitelist(dir, &self.allowed.lock().unwrap())?;
-        write_ops(dir, &plan.ops.names(&self.allowed.lock().unwrap()))?;
-        *self.ops.lock().unwrap() = plan.ops.clone();
-        {
-            let mut me = self.me.lock().unwrap();
-            me.world.clone_from(&world);
-            me.max_players = plan.max_players;
-            me.players.clear();
-        }
-
-        state("Сервер: запуск");
-        match &plan.kind {
-            ServerKind::Horizon => {
-                let log = fs::File::create(dir.join("start.log"))?;
-                quiet(&exe).arg("--dir").arg(dir).arg("start").stdout(log.try_clone()?).stderr(log).spawn().context("Не удалось запустить сервер")?;
-            }
-            ServerKind::Java { java, jar, ram_mb, .. } => self.spawn_java(dir, java, jar, *ram_mb)?,
-        }
-        let address: SocketAddr = ([127, 0, 0, 1], SERVER_PORT).into();
-        let started = Instant::now();
-        while TcpStream::connect_timeout(&address, Duration::from_secs(1)).is_err() {
-            let died = self.java.lock().unwrap().as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
-            if died || started.elapsed() > Duration::from_secs(180) {
-                bail!("Сервер не запустился: смотри {}", dir.join("logs").display());
-            }
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        self.run_server(game_dir, dir, plan, &state)?;
 
         state("Сервер: открываю доступ для друзей");
         let (hub, moved) = (self.clone(), self.clone());
@@ -731,6 +672,88 @@ impl Hub {
         Ok(address)
     }
 
+    /// Runs the server with its world and that world's mods, on this computer only so far.
+    fn run_server(self: &Arc<Self>, game_dir: &Path, dir: &Path, plan: ServerPlan, state: &dyn Fn(&str)) -> Result<()> {
+        let exe = horizon::game_folder(game_dir).join(horizon::exe("horizon-server"));
+        fs::create_dir_all(dir)?;
+        let horizon_server = matches!(plan.kind, ServerKind::Horizon);
+        if horizon_server {
+            *self.server_dir.lock().unwrap() = Some(dir.to_owned());
+        }
+        if horizon_server && !dir.join("server.toml").exists() {
+            state("Сервер: создание мира");
+            let done = quiet(&exe)
+                .arg("--dir")
+                .arg(dir)
+                .args(["init", "--eula", "--world", "world", "--port", &SERVER_PORT.to_string(), "--whitelist", "--offline", "--yes"])
+                .status()
+                .context("Не удалось запустить horizon-server")?;
+            if !done.success() {
+                bail!("horizon-server не смог создать сервер");
+            }
+        }
+        state("Сервер: подготовка мира");
+        give_back_all(dir, &plan.saves);
+        let world = prepare_world(dir, &plan.saves, &plan.world)?;
+        // Single-player is where the world lives: a newer copy there replaces the server's.
+        let (on_server, in_saves) = (dir.join(&world), plan.saves.join(&world));
+        if is_newer(&in_saves, &on_server) {
+            if on_server.exists() {
+                fs::remove_dir_all(&on_server)?;
+            }
+            copy_world(&in_saves, &on_server).with_context(|| format!("Не удалось скопировать мир {world}"))?;
+        }
+        let mut mods = Vec::new();
+        if horizon_server {
+            let game = horizon::game_folder(game_dir);
+            let given = crate::hz_mods::mods_for_server(&game, &on_server)?;
+            crate::hz_mods::give_to_server(&given, dir)?;
+            mods.extend(given.into_iter().map(|m| ModRef { id: m.id, name: m.name }));
+        }
+        self.me.lock().unwrap().mods.clone_from(&mods);
+        *self.server_mods.lock().unwrap() = Some(mods.clone());
+        let played = on_server.clone();
+        *self.world_sync.lock().unwrap() = Some((on_server, in_saves));
+        match &plan.kind {
+            ServerKind::Horizon => apply_settings(&dir.join("server.toml"), &world, &plan)?,
+            ServerKind::Java { version, .. } => {
+                // The player ticked the EULA box before the button could be pressed.
+                fs::write(dir.join("eula.txt"), "eula=true\n")?;
+                write_properties(dir, &world, &plan, version)?;
+            }
+        }
+        write_whitelist(dir, &self.allowed.lock().unwrap())?;
+        write_ops(dir, &plan.ops.names(&self.allowed.lock().unwrap()))?;
+        *self.ops.lock().unwrap() = plan.ops.clone();
+        {
+            let mut me = self.me.lock().unwrap();
+            me.world.clone_from(&world);
+            me.max_players = plan.max_players;
+            me.players.clear();
+        }
+
+        state(if mods.is_empty() { "Сервер: запуск" } else { "Сервер: запуск с модами, в первый раз это минута-две" });
+        match &plan.kind {
+            ServerKind::Horizon => {
+                let log = fs::File::create(dir.join("start.log"))?;
+                quiet(&exe).arg("--dir").arg(dir).arg("start").stdout(log.try_clone()?).stderr(log).spawn().context("Не удалось запустить сервер")?;
+            }
+            ServerKind::Java { java, jar, ram_mb, .. } => self.spawn_java(dir, java, jar, *ram_mb)?,
+        }
+        let address: SocketAddr = ([127, 0, 0, 1], SERVER_PORT).into();
+        let started = Instant::now();
+        while TcpStream::connect_timeout(&address, Duration::from_secs(1)).is_err() {
+            let died = self.java.lock().unwrap().as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
+            // Mods new to the server: it prepares their files first.
+            if died || started.elapsed() > Duration::from_secs(if mods.is_empty() { 180 } else { 420 }) {
+                bail!("Сервер не запустился: смотри {}", dir.join("logs").display());
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        crate::hz_mods::keep_world_mods(&played, &mods.iter().map(|m| m.id.clone()).collect::<Vec<_>>())?;
+        Ok(())
+    }
+
     pub fn stop_server(&self) {
         {
             let mut me = self.me.lock().unwrap();
@@ -740,6 +763,7 @@ impl Hub {
             me.players.clear();
             me.max_players = 0;
         }
+        *self.server_mods.lock().unwrap() = None;
         let mut host = self.host.lock().unwrap();
         if !matches!(*host, HostState::Failed(_)) {
             *host = HostState::Off;
@@ -1053,28 +1077,73 @@ fn apply_settings(path: &Path, world: &str, plan: &ServerPlan) -> Result<()> {
     Ok(())
 }
 
-/// Makes Horizon's add-ons match the server's: installs what is missing and switches the rest off.
+/// Installs the server's mods this game lacks. Which of them it starts with is `join_mods`
+/// (`hz_mods::start_with`), so the player's own switches stay as they were.
 pub fn match_mods(game: &Path, wanted: &[ModRef], task: &Task) -> Result<()> {
     let installed = crate::hz_mods::installed(game);
     let mut index = None;
     for m in wanted {
-        if !installed.iter().any(|i| i.id == m.id && i.enabled.is_some()) {
-            task.stage(&format!("Установка мода {}", m.name));
-            if m.id == crate::hz_mods::CRYSTALS_ID {
-                crate::hz_mods::install_crystals(game)?;
-            } else {
-                if index.is_none() {
-                    index = Some(crate::hz_mods::fetch_index()?);
-                }
-                let project = index.as_ref().and_then(|i| i.iter().find(|p| p.id == m.id));
-                let Some(project) = project else { bail!("Мод {} не найден в каталоге Horizon", m.name) };
-                crate::hz_mods::install(project, game, task)?;
-            }
+        if installed.iter().any(|i| i.id == m.id && i.enabled.is_some()) {
+            continue;
         }
-        crate::hz_mods::set_enabled(game, &m.id, true)?;
-    }
-    for item in installed.iter().filter(|i| i.enabled == Some(true) && !wanted.iter().any(|m| m.id == i.id)) {
-        crate::hz_mods::set_enabled(game, &item.id, false)?;
+        task.stage(&format!("Установка мода {}", m.name));
+        if crate::hz_mods::is_own(&m.id) {
+            crate::hz_mods::have_own(game, &m.id)?;
+            continue;
+        }
+        if index.is_none() {
+            index = Some(crate::hz_mods::fetch_index()?);
+        }
+        let project = index.as_ref().and_then(|i| i.iter().find(|p| p.id == m.id));
+        let Some(project) = project else { bail!("Мод {} не найден в каталоге Horizon", m.name) };
+        crate::hz_mods::install(project, game, task)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The whole way of a world with a mod to the friends' server and back, with the real game:
+    /// ZYNTRA_TEST_GAME = a game folder made for tests, with Horizon in it and a world "Survival".
+    #[test]
+    #[ignore = "needs an installed Horizon"]
+    fn a_world_with_a_mod_goes_to_the_server_and_back() {
+        let game_dir = PathBuf::from(std::env::var("ZYNTRA_TEST_GAME").unwrap());
+        let game = horizon::game_folder(&game_dir);
+        let (saves, dir) = (game.join("saves"), horizon::dir(&game_dir).join("friend-server"));
+        crate::hz_mods::install_own(&game, crate::hz_mods::BEASTS_ID).unwrap();
+        crate::hz_mods::set_enabled(&game, crate::hz_mods::BEASTS_ID, false).unwrap();
+        let survival = WorldEntry { name: "Survival".into(), path: saves.join("Survival"), on_server: false };
+        for (world, with) in [(WorldChoice::Existing(survival), true), (WorldChoice::New("Без мода".into()), false)] {
+            if with {
+                crate::hz_mods::set_world_mod(&game, "Survival", crate::hz_mods::BEASTS_ID, true).unwrap();
+            }
+            let hub = Hub::new("test".into(), Vec::new());
+            let plan = ServerPlan {
+                kind: ServerKind::Horizon,
+                saves: saves.clone(),
+                world,
+                max_players: 3,
+                creative: false,
+                ops: OpsRule { owner: "Tester".into(), everyone: true, picked: Vec::new() },
+            };
+            *hub.allowed.lock().unwrap() = vec!["Tester".into()];
+            let started = Instant::now();
+            hub.run_server(&game_dir, &dir, plan, &|s| println!("{:>5.1} {s}", started.elapsed().as_secs_f32())).unwrap();
+            println!("{:>5.1} the server answers", started.elapsed().as_secs_f32());
+            let told: Vec<String> = hub.me.lock().unwrap().mods.iter().map(|m| m.id.clone()).collect();
+            assert_eq!(told.contains(&crate::hz_mods::BEASTS_ID.to_owned()), with, "what friends are told");
+            if let Ok(wait) = std::env::var("ZYNTRA_TEST_WAIT") {
+                std::thread::sleep(Duration::from_secs(wait.parse().unwrap()));
+            }
+            let world = hub.me.lock().unwrap().world.clone();
+            hub.stop_server();
+            println!("{:>5.1} stopped", started.elapsed().as_secs_f32());
+            assert_eq!(*hub.error.lock().unwrap(), None);
+            let list = fs::read_to_string(saves.join(&world).join("horizon-content.json")).unwrap_or_default();
+            assert_eq!(list.contains(crate::hz_mods::BEASTS_ID), with, "{world} back in single-player: {list}");
+        }
+    }
 }

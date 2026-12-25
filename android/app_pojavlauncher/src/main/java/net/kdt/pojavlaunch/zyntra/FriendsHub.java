@@ -256,6 +256,7 @@ public final class FriendsHub {
             me.put("fine", false);
             me.put("game", ZyntraServer.horizon() ? "Horizon 26.3" : ZyntraServer.version());
             me.put("game_id", ZyntraServer.horizon() ? "" : ZyntraServer.version());
+            me.put("mods", ZyntraServer.mods());
         }
         me.put("world", mWorld);
         me.put("players", mPlayers);

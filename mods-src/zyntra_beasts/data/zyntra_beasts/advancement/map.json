@@ -1,0 +1,1 @@
+{"criteria":{"now":{"trigger":"minecraft:using_item","conditions":{"item":{"items":"zyntra_beasts:hall_map"}}}},"rewards":{"function":"zyntra_beasts:map/use"}}

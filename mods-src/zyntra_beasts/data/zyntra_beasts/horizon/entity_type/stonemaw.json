@@ -1,0 +1,1 @@
+{"template":"minecraft:wolf","attributes":{"minecraft:max_health":50.0,"minecraft:attack_damage":5.0,"minecraft:movement_speed":0.28},"sounds":{"ambient":"minecraft:entity.sniffer.idle","hurt":"minecraft:entity.sniffer.hurt","death":"minecraft:entity.sniffer.death","step":"minecraft:block.deepslate.step"},"shadow_radius":0.0}

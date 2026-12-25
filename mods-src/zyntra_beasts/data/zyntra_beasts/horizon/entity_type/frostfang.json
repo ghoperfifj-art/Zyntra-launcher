@@ -1,0 +1,1 @@
+{"template":"minecraft:wolf","attributes":{"minecraft:max_health":48.0,"minecraft:attack_damage":6.5,"minecraft:movement_speed":0.305},"sounds":{"ambient":"minecraft:entity.polar_bear.ambient","hurt":"minecraft:entity.polar_bear.hurt","death":"minecraft:entity.polar_bear.death","step":"minecraft:block.snow.step"},"shadow_radius":0.0}

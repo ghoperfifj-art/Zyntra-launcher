@@ -252,7 +252,7 @@ public class FriendsActivity extends Activity {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(44));
         pl.topMargin = dp(8);
         c.addView(mPlayOwn, pl);
-        mPlayOwn.setOnClickListener(v -> join("127.0.0.1:" + ZyntraServer.PORT, ZyntraServer.horizon(), ""));
+        mPlayOwn.setOnClickListener(v -> join("127.0.0.1:" + ZyntraServer.PORT, ZyntraServer.horizon(), "", ZyntraServer.mods()));
         mServerButton.setOnClickListener(v -> {
             ZyntraServer.State st = ZyntraServer.state();
             if (st == ZyntraServer.State.ON || st == ZyntraServer.State.STARTING) {
@@ -465,7 +465,7 @@ public class FriendsActivity extends Activity {
                         }
                     }
                     final String to = chosen;
-                    runOnUiThread(() -> join(to, horizon, gameId));
+                    runOnUiThread(() -> join(to, horizon, gameId, p.optJSONArray("mods")));
                 }).start();
             });
         }
@@ -490,7 +490,7 @@ public class FriendsActivity extends Activity {
     }
 
     /** Java versions start with the server (Tools reads zyntra-join.txt); Horizon gets the address to paste. */
-    private void join(String address, boolean horizon, String gameId) {
+    private void join(String address, boolean horizon, String gameId, JSONArray mods) {
         // The server lets in only its whitelist's names: this player's nickname, as an account.
         String nick = ZyntraHome.nick();
         if (!ZyntraHome.validNick(nick)) {
@@ -502,7 +502,9 @@ public class FriendsActivity extends Activity {
         // else the friend's version (downloaded at the start if it isn't here yet).
         net.kdt.pojavlaunch.prefs.LauncherPreferences.DEFAULT_PREF.edit().putBoolean(ZyntraHome.HORIZON, horizon).apply();
         if (horizon) {
-            ZyntraGame.startHorizon(this, address);
+            java.util.List<String> ids = new java.util.ArrayList<>();
+            for (int i = 0; mods != null && i < mods.length(); i++) ids.add(mods.optJSONObject(i) == null ? "" : mods.optJSONObject(i).optString("id"));
+            ZyntraGame.startHorizon(this, address, ids);
             finish();
             return;
         }

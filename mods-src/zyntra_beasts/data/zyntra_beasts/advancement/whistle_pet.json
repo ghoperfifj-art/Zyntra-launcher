@@ -1,0 +1,1 @@
+{"criteria":{"now":{"trigger":"minecraft:player_interacted_with_entity","conditions":{"item":{"items":"zyntra_beasts:whistle"}}}},"rewards":{"function":"zyntra_beasts:whistle/pet"}}

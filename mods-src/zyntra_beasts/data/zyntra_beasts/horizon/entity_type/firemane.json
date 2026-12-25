@@ -1,0 +1,1 @@
+{"template":"minecraft:wolf","attributes":{"minecraft:max_health":40.0,"minecraft:attack_damage":7.5,"minecraft:movement_speed":0.33},"sounds":{"ambient":"minecraft:block.fire.ambient","hurt":"minecraft:entity.hoglin.hurt","death":"minecraft:entity.hoglin.death","step":"minecraft:entity.wolf.step"},"shadow_radius":0.0}

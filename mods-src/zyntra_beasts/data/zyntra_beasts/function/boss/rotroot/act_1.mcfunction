@@ -1,0 +1,13 @@
+execute if score @s zb.step matches 1 run return run function zyntra_beasts:boss/rotroot/act_1/1
+execute if score @s zb.step matches 2 run return run function zyntra_beasts:boss/rotroot/act_1/2
+execute if score @s zb.step matches 3 run return run function zyntra_beasts:boss/rotroot/act_1/3
+execute if score @s zb.step matches 4 run return run function zyntra_beasts:boss/rotroot/act_1/4
+execute if score @s zb.step matches 5 run return run function zyntra_beasts:boss/rotroot/act_1/5
+execute if score @s zb.step matches 6 run return run function zyntra_beasts:boss/rotroot/act_1/6
+execute if score @s zb.step matches 7 run return run function zyntra_beasts:boss/rotroot/act_1/7
+execute if score @s zb.step matches 8 run return run function zyntra_beasts:boss/rotroot/act_1/8
+execute if score @s zb.step matches 9 run return run function zyntra_beasts:boss/rotroot/act_1/9
+execute if score @s zb.step matches 10 run return run function zyntra_beasts:boss/rotroot/act_1/10
+execute if score @s zb.step matches 11 run return run function zyntra_beasts:boss/rotroot/act_1/11
+execute if score @s zb.step matches 12 run return run function zyntra_beasts:boss/rotroot/act_1/12
+execute if score @s zb.step matches 14 run return run function zyntra_beasts:boss/rotroot/act_1/14

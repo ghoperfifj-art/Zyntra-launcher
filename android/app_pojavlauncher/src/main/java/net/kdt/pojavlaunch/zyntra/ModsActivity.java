@@ -1,6 +1,7 @@
 package net.kdt.pojavlaunch.zyntra;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -8,9 +9,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Html;
 import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -30,6 +34,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /** «Моды», «Шейдеры», «Ресурспаки» from Modrinth, as the PC pages: search for the chosen version
  *  and install into the game folder in one tap. */
@@ -42,6 +47,7 @@ public class ModsActivity extends Activity {
     private boolean mHorizon;
     private static final String HORIZON_INDEX = "https://horizon-rust.github.io/horizon-mods/index.json";
     private LinearLayout mList;
+    private LinearLayout mBeasts;
     private TextView mStatus;
 
     public static void open(Context ctx, String type) {
@@ -86,6 +92,16 @@ public class ModsActivity extends Activity {
         sub.setTextColor(getResources().getColor(R.color.secondary_text));
         sub.setPadding(0, dp(2), 0, dp(10));
         root.addView(sub);
+        if (mHorizon && "mod".equals(mType)) {
+            mBeasts = new LinearLayout(this);
+            mBeasts.setOrientation(LinearLayout.VERTICAL);
+            mBeasts.setBackgroundResource(R.drawable.zyntra_card);
+            mBeasts.setPadding(dp(14), dp(14), dp(14), dp(14));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+            blp.bottomMargin = dp(12);
+            root.addView(mBeasts, blp);
+            showBeasts();
+        }
 
         EditText search = new EditText(this);
         search.setHint("Поиск");
@@ -110,6 +126,113 @@ public class ModsActivity extends Activity {
         root.addView(mList);
         setContentView(scroll);
         load("");
+    }
+
+    /** Zyntra Beasts, the mod that comes with the launcher: install, on and off, the worlds it plays in. */
+    private void showBeasts() {
+        mBeasts.removeAllViews();
+        ImageView picture = new ImageView(this);
+        picture.setImageResource(R.drawable.zyntra_beasts);
+        picture.setAdjustViewBounds(true);
+        picture.setBackgroundResource(R.drawable.zyntra_card);
+        picture.setClipToOutline(true);
+        mBeasts.addView(picture, new LinearLayout.LayoutParams(-1, -2));
+        TextView name = line("Zyntra Beasts", 18, R.color.primary_text);
+        name.setTypeface(ResourcesCompat.getFont(this, R.font.noto_sans_bold));
+        line("Пять зверей, которых можно приручить костью. Свисток открывает окно приказов: следовать, защищать, добывать руду, ждать. "
+                + "Питомцы дерутся, растут по уровням и надевают броню. Ещё в мире появляются девять руд: из них делаются оружие, инструменты и доспехи.", 13, R.color.secondary_text);
+        if (!ZyntraBeasts.installed(this)) {
+            button("Установить", v -> {
+                v.setEnabled(false);
+                ((Button) v).setText("Устанавливаю…");
+                work(() -> {
+                    ZyntraBeasts.unpack(this);
+                    ZyntraBeasts.setOn(this, true);
+                }, "Zyntra Beasts установлен и включён");
+            });
+            return;
+        }
+        Switch on = new Switch(this);
+        on.setText("Включён для новых миров");
+        on.setTextSize(15);
+        on.setTextColor(getResources().getColor(R.color.primary_text));
+        on.setPadding(0, dp(12), 0, dp(4));
+        on.setChecked(ZyntraBeasts.isOn(this));
+        on.setOnCheckedChangeListener((b, checked) -> work(() -> ZyntraBeasts.setOn(this, checked), null));
+        mBeasts.addView(on);
+        List<String> worlds = ZyntraBeasts.worlds(this);
+        if (!worlds.isEmpty()) button("Готовые миры…", v -> pickWorlds(worlds));
+        button("Удалить мод", v -> new AlertDialog.Builder(this).setTitle("Удалить Zyntra Beasts?")
+                .setMessage("Миры, где есть этот мод, не откроются, пока ты не поставишь его снова.")
+                .setPositiveButton("Удалить", (d, w) -> work(() -> ZyntraBeasts.remove(this), "Мод удалён"))
+                .setNegativeButton("Отмена", null).show());
+    }
+
+    /** A world keeps the mods it was made with; here the mod is added to it or taken out. */
+    private void pickWorlds(List<String> worlds) {
+        boolean[] had = new boolean[worlds.size()];
+        for (int i = 0; i < had.length; i++) had[i] = ZyntraBeasts.worldHas(this, worlds.get(i));
+        boolean[] now = had.clone();
+        new AlertDialog.Builder(this).setTitle("В каких мирах есть мод")
+                .setMultiChoiceItems(worlds.toArray(new String[0]), now, (d, i, checked) -> now[i] = checked)
+                .setPositiveButton("Сохранить", (d, w) -> {
+                    StringBuilder out = new StringBuilder();
+                    for (int i = 0; i < now.length; i++) if (had[i] && !now[i]) out.append(out.length() == 0 ? "" : ", ").append(worlds.get(i));
+                    Work save = () -> {
+                        for (int i = 0; i < now.length; i++) if (had[i] != now[i]) ZyntraBeasts.setWorld(this, worlds.get(i), now[i]);
+                    };
+                    String said = "Готово. В старом мире руды и звери появятся там, где ты ещё не был";
+                    if (out.length() == 0) work(save, said);
+                    else new AlertDialog.Builder(this).setTitle("Убрать мод из мира?")
+                            .setMessage(out + ": питомцы, руды, блоки и вещи этого мода исчезнут оттуда насовсем.")
+                            .setPositiveButton("Убрать", (d2, w2) -> work(save, "Готово"))
+                            .setNegativeButton("Отмена", null).show();
+                })
+                .setNegativeButton("Отмена", null).show();
+    }
+
+    private interface Work {
+        void run() throws Exception;
+    }
+
+    /** Off the main thread, then the card anew and `done` (may be null) as a toast. */
+    private void work(Work work, String done) {
+        new Thread(() -> {
+            String said = done;
+            try {
+                work.run();
+            } catch (Exception e) {
+                said = "Не удалось: " + e.getMessage();
+            }
+            String text = said;
+            mMain.post(() -> {
+                if (isFinishing()) return;
+                showBeasts();
+                if (text != null) Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    private TextView line(String text, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setTextColor(getResources().getColor(color));
+        t.setPadding(0, dp(8), 0, 0);
+        mBeasts.addView(t);
+        return t;
+    }
+
+    private void button(String text, android.view.View.OnClickListener click) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(getResources().getColor(R.color.primary_text));
+        b.setBackgroundResource(R.drawable.zyntra_pill);
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+        lp.topMargin = dp(10);
+        mBeasts.addView(b, lp);
     }
 
     private static String get(String url) throws Exception {

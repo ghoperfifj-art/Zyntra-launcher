@@ -340,6 +340,8 @@ pub struct Player<'a> {
     pub slim: bool,
     /// Join this server right after the game starts.
     pub server: Option<&'a str>,
+    /// The content mods that server plays with.
+    pub server_mods: &'a [String],
 }
 
 /// Sets `key:value` lines in a Minecraft-style settings file, keeping every other line.
@@ -466,6 +468,17 @@ pub fn launch(
     }
     if let Err(e) = crate::skin::restore_assets(&assets_dir(game_dir)) {
         task.log(format!("Не удалось вернуть текстуры игроков: {e:#}"));
+    }
+    match crate::hz_mods::update_own(&bin) {
+        Ok(updated) => {
+            for name in updated {
+                task.log(format!("Мод обновлён: {name}. Первый запуск после этого дольше обычного"));
+            }
+        }
+        Err(e) => task.log(format!("Моды Zyntra не обновлены: {e:#}")),
+    }
+    if let Err(e) = crate::hz_mods::start_with(&bin, &home, player.server.map(|_| player.server_mods)) {
+        task.log(format!("Моды сервера не выбраны: {e:#}"));
     }
     task.stage("Запуск Horizon");
     let log = fs::File::create(home.join("zyntra.log"))?;

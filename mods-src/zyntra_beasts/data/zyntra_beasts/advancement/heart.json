@@ -1,0 +1,1 @@
+{"criteria":{"now":{"trigger":"minecraft:player_interacted_with_entity","conditions":{"item":{"items":["zyntra_beasts:heart_gromm","zyntra_beasts:heart_ignar","zyntra_beasts:heart_krista","zyntra_beasts:heart_rotroot","zyntra_beasts:heart_voltar"]}}}},"rewards":{"function":"zyntra_beasts:heart/give"}}

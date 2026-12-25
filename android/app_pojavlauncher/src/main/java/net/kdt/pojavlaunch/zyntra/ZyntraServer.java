@@ -44,6 +44,8 @@ public final class ZyntraServer {
     private static String sPassword;
     private static volatile String sVersion = "";
     private static volatile boolean sHorizon;
+    /** The content mods the open server plays with, for guests. */
+    private static volatile JSONArray sMods = new JSONArray();
 
     static String command(String cmd) {
         if (!sHorizon) return Rcon.run(RCON, sPassword, cmd);
@@ -217,6 +219,7 @@ public final class ZyntraServer {
         new File(dir, "zyntra-error.txt").delete();
         new File(dir, "console.log").delete();
         bringWorld(activity, dir, level);
+        sMods = ZyntraBeasts.forServer(activity, dir, new File(dir, level));
 
         stage(ui, State.STARTING, "Сервер Horizon: запуск");
         Intent i = new Intent(activity, ServerService.class)
@@ -240,6 +243,7 @@ public final class ZyntraServer {
             }
             Thread.sleep(1000);
         }
+        if (sMods.length() > 0) ZyntraBeasts.keep(new File(dir, level));
         stage(ui, State.STARTING, "Сервер: открываю доступ для друзей");
         openAccess(activity, level, maxPlayers, ui);
         watch(activity, level, maxPlayers, ui);
@@ -303,6 +307,10 @@ public final class ZyntraServer {
 
     public static boolean horizon() {
         return sHorizon;
+    }
+
+    static JSONArray mods() {
+        return sHorizon ? sMods : new JSONArray();
     }
 
     private static volatile File sWorldOnServer, sWorldInSaves;

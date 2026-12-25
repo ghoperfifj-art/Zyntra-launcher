@@ -1,0 +1,1 @@
+{"type":"neoforge:add_spawns","biomes":"#zyntra_beasts:home_rimeguard","spawners":[{"type":"zyntra_beasts:rimeguard","weight":34,"minCount":1,"maxCount":2}]}

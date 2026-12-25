@@ -1,0 +1,17 @@
+execute if block ~3 ~-11 ~4 #minecraft:ores positioned ~3 ~-11 ~4 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~3 ~11 ~-4 #minecraft:ores positioned ~3 ~11 ~-4 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~3 ~11 ~4 #minecraft:ores positioned ~3 ~11 ~4 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~4 ~-11 ~-3 #minecraft:ores positioned ~4 ~-11 ~-3 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~4 ~-11 ~3 #minecraft:ores positioned ~4 ~-11 ~3 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~4 ~11 ~-3 #minecraft:ores positioned ~4 ~11 ~-3 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~4 ~11 ~3 #minecraft:ores positioned ~4 ~11 ~3 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~5 ~-11 ~ #minecraft:ores positioned ~5 ~-11 ~ if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~5 ~11 ~ #minecraft:ores positioned ~5 ~11 ~ if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~-1 ~-12 ~-1 #minecraft:ores positioned ~-1 ~-12 ~-1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~-1 ~-12 ~1 #minecraft:ores positioned ~-1 ~-12 ~1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~-1 ~12 ~-1 #minecraft:ores positioned ~-1 ~12 ~-1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~-1 ~12 ~1 #minecraft:ores positioned ~-1 ~12 ~1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~1 ~-12 ~-1 #minecraft:ores positioned ~1 ~-12 ~-1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~1 ~-12 ~1 #minecraft:ores positioned ~1 ~-12 ~1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~1 ~12 ~-1 #minecraft:ores positioned ~1 ~12 ~-1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark
+execute if block ~1 ~12 ~1 #minecraft:ores positioned ~1 ~12 ~1 if function zyntra_beasts:mine/want run return run function zyntra_beasts:mine/mark

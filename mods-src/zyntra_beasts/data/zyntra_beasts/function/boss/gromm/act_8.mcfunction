@@ -1,0 +1,3 @@
+execute if score @s zb.step matches 1 run return run function zyntra_beasts:boss/gromm/act_8/1
+execute if score @s zb.step matches 3 run return run function zyntra_beasts:boss/gromm/act_8/3
+execute if score @s zb.step matches 5 run return run function zyntra_beasts:boss/gromm/act_8/5

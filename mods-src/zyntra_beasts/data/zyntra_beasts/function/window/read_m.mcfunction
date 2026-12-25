@@ -1,0 +1,5 @@
+$data modify storage zyntra_beasts:w hpbar set from storage zyntra_beasts:k hp[$(h)]
+$data modify storage zyntra_beasts:w xpbar set from storage zyntra_beasts:k xp[$(x)]
+$data modify storage zyntra_beasts:w face set from storage zyntra_beasts:k face[$(g)]
+$data modify storage zyntra_beasts:w color set from storage zyntra_beasts:k color[$(k)]
+$data modify storage zyntra_beasts:w gift set from storage zyntra_beasts:k gift[$(k)]

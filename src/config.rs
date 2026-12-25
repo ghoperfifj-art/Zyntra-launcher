@@ -201,6 +201,9 @@ pub struct Config {
     /// Server to join on this launch; set on a copy of the settings, never saved.
     #[serde(skip)]
     pub join_server: Option<String>,
+    /// The content mods of that server, which its players have to have too.
+    #[serde(skip)]
+    pub join_mods: Vec<String>,
 }
 
 /// Who gets operator rights (commands, game mode) on the server this player opens.
@@ -253,6 +256,7 @@ impl Default for Config {
             server_ops: OpsChoice::Me,
             server_op_friends: Vec::new(),
             join_server: None,
+            join_mods: Vec::new(),
         }
     }
 }

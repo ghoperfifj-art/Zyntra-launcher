@@ -1,0 +1,11 @@
+particle minecraft:flame ~2.60 ~0.15 ~0.00 0 0 0 0 1
+particle minecraft:flame ~2.19 ~0.15 ~1.41 0 0 0 0 1
+particle minecraft:flame ~1.08 ~0.15 ~2.37 0 0 0 0 1
+particle minecraft:flame ~-0.37 ~0.15 ~2.57 0 0 0 0 1
+particle minecraft:flame ~-1.70 ~0.15 ~1.96 0 0 0 0 1
+particle minecraft:flame ~-2.49 ~0.15 ~0.73 0 0 0 0 1
+particle minecraft:flame ~-2.49 ~0.15 ~-0.73 0 0 0 0 1
+particle minecraft:flame ~-1.70 ~0.15 ~-1.96 0 0 0 0 1
+particle minecraft:flame ~-0.37 ~0.15 ~-2.57 0 0 0 0 1
+particle minecraft:flame ~1.08 ~0.15 ~-2.37 0 0 0 0 1
+particle minecraft:flame ~2.19 ~0.15 ~-1.41 0 0 0 0 1

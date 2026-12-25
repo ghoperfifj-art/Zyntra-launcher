@@ -1,0 +1,1 @@
+{"template":"minecraft:wolf","attributes":{"minecraft:max_health":38.0,"minecraft:attack_damage":6.5,"minecraft:movement_speed":0.35},"sounds":{"ambient":"minecraft:entity.phantom.ambient","hurt":"minecraft:entity.phantom.hurt","death":"minecraft:entity.phantom.death","step":"minecraft:entity.chicken.step"},"shadow_radius":0.0}

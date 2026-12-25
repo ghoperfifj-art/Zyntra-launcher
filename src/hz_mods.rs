@@ -14,10 +14,14 @@ use std::path::{Path, PathBuf};
 const INDEX_URL: &str = "https://horizon-rust.github.io/horizon-mods/index.json";
 const SWITCHES: &str = "horizon-mods.txt";
 pub const CRYSTALS_ID: &str = "zyntra_crystals";
+pub const BEASTS_ID: &str = "zyntra_beasts";
 pub const OPTIMIZER_ID: &str = "zyntra_optimizer";
 
-/// Zyntra Crystals (mods-src/zyntra_crystals), packed by build.rs.
-const CRYSTALS_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_crystals.zip"));
+/// Zyntra's own content mods (mods-src/<id>), packed by build.rs.
+const OWN: [(&str, &[u8]); 2] = [
+    (CRYSTALS_ID, include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_crystals.zip"))),
+    (BEASTS_ID, include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_beasts.zip"))),
+];
 /// Zyntra Xray resource pack (mods-src/zyntra_xray), packed by build.rs.
 const XRAY_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_xray.zip"));
 pub const XRAY_ID: &str = "zyntra_xray";
@@ -160,15 +164,200 @@ pub fn install(project: &Project, game: &Path, task: &Task) -> Result<()> {
     Ok(())
 }
 
-/// Unpacks the bundled Zyntra Crystals into horizon-mods/ and turns it on.
-pub fn install_crystals(game: &Path) -> Result<()> {
-    let dir = game.join("horizon-mods").join(CRYSTALS_ID);
+/// The zip of a mod bundled with Zyntra.
+fn own_zip(id: &str) -> Option<zip::ZipArchive<std::io::Cursor<&'static [u8]>>> {
+    let (_, bytes) = OWN.iter().find(|(own, _)| *own == id)?;
+    zip::ZipArchive::new(std::io::Cursor::new(*bytes)).ok()
+}
+
+/// A file of a bundled mod: its manifest, its picture.
+pub fn own_file(id: &str, name: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    own_zip(id)?.by_name(name).ok()?.read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+pub fn is_own(id: &str) -> bool {
+    OWN.iter().any(|(own, _)| *own == id)
+}
+
+fn unpack_own(game: &Path, id: &str) -> Result<()> {
+    let mut zip = own_zip(id).with_context(|| format!("в лаунчере нет мода {id}"))?;
+    let dir = game.join("horizon-mods").join(id);
     if dir.exists() {
-        fs::remove_dir_all(&dir)?;
+        fs::remove_dir_all(&dir).context("мод занят: закрой Horizon и попробуй ещё раз")?;
     }
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(CRYSTALS_ZIP))?;
-    zip.extract(&dir).context("распаковка Zyntra Crystals")?;
-    set_enabled(game, CRYSTALS_ID, true)
+    zip.extract(&dir).with_context(|| format!("распаковка {id}"))
+}
+
+/// Unpacks a mod bundled with Zyntra into horizon-mods/ and turns it on.
+pub fn install_own(game: &Path, id: &str) -> Result<()> {
+    unpack_own(game, id)?;
+    set_enabled(game, id, true)
+}
+
+/// Brings the installed mods of Zyntra to the version this launcher carries; whether they are
+/// on stays as it is. Gives the names of those it changed.
+pub fn update_own(game: &Path) -> Result<Vec<String>> {
+    let mut updated = Vec::new();
+    for (id, _) in OWN {
+        let Ok(old) = fs::read_to_string(game.join("horizon-mods").join(id).join("horizon-mod.toml")) else { continue };
+        let Some(new) = own_file(id, "horizon-mod.toml").and_then(|b| String::from_utf8(b).ok()) else { continue };
+        let version = manifest_value(&new, "version");
+        if manifest_value(&old, "version") != version {
+            unpack_own(game, id)?;
+            updated.push(format!("{} {}", manifest_value(&new, "name").unwrap_or_else(|| id.to_owned()), version.unwrap_or_default()));
+        }
+    }
+    Ok(updated)
+}
+
+/// The content mods a world plays with: Horizon writes them into the world when it is made and
+/// from then on opens it with these, whatever the switches say.
+const WORLD_MODS: &str = "horizon-content.json";
+
+/// The mods world `folder` keeps; None when it keeps none yet (Horizon takes the switched on ones
+/// when it opens it).
+fn world_mods(game: &Path, folder: &str) -> Option<Vec<String>> {
+    listed(&fs::read_to_string(game.join("saves").join(folder).join(WORLD_MODS)).ok()?)
+}
+
+fn listed(text: &str) -> Option<Vec<String>> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    Some(value["mods"].as_array()?.iter().filter_map(|m| m.as_str().map(str::to_owned)).collect())
+}
+
+/// Horizon's worlds, the last played first, and whether each plays with mod `id`.
+pub fn worlds_with(game: &Path, id: &str) -> Vec<(String, bool)> {
+    let on = switches(game).get(id).copied().unwrap_or(false);
+    let mut worlds: Vec<(std::time::SystemTime, String)> = fs::read_dir(game.join("saves"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let played = fs::metadata(e.path().join("level.dat")).and_then(|m| m.modified()).ok()?;
+            Some((played, e.file_name().to_string_lossy().into_owned()))
+        })
+        .collect();
+    worlds.sort_by(|a, b| b.cmp(a));
+    worlds.into_iter().map(|(_, world)| (world.clone(), world_mods(game, &world).map_or(on, |mods| mods.iter().any(|m| m == id)))).collect()
+}
+
+/// Whether the mod in `path` adds blocks or items. Such mods belong to worlds, and a Horizon
+/// server takes only players with the same ones in the same versions.
+fn adds_content(path: &Path, id: &str) -> bool {
+    let folders = ["block", "item"].map(|kind| format!("data/{id}/horizon/{kind}/"));
+    if path.is_dir() {
+        return folders.iter().any(|f| path.join(f).is_dir());
+    }
+    let zip = fs::File::open(path).ok().and_then(|f| zip::ZipArchive::new(f).ok());
+    zip.is_some_and(|zip| zip.file_names().any(|name| folders.iter().any(|f| name.starts_with(f.as_str()))))
+}
+
+fn content_mods(game: &Path) -> Vec<Installed> {
+    installed(game).into_iter().filter(|m| m.enabled.is_some() && adds_content(&m.path, &m.id)).collect()
+}
+
+/// The mods a server needs to play `world`: those the world keeps, else (a new or an older one)
+/// those switched on.
+pub fn mods_for_server(game: &Path, world: &Path) -> Result<Vec<Installed>> {
+    let kept = fs::read_to_string(world.join(WORLD_MODS)).ok().and_then(|t| listed(&t));
+    if let Some(missing) = kept.iter().flatten().find(|id| !content_mods(game).iter().any(|m| m.id == **id)) {
+        unpack_own(game, missing).with_context(|| format!("Этому миру нужен мод {missing}"))?;
+    }
+    let mods = content_mods(game);
+    Ok(match kept {
+        Some(kept) => mods.into_iter().filter(|m| kept.contains(&m.id)).collect(),
+        None => mods.into_iter().filter(|m| m.enabled == Some(true)).collect(),
+    })
+}
+
+/// Puts exactly `mods` into a server's folder. A copy that is there already stays: Horizon
+/// prepares the files of its mods anew after every change.
+pub fn give_to_server(mods: &[Installed], server: &Path) -> Result<()> {
+    let dir = server.join("horizon-mods");
+    fs::create_dir_all(&dir)?;
+    let place = |m: &Installed| dir.join(m.path.file_name().unwrap_or_default());
+    for old in fs::read_dir(&dir)?.flatten().map(|e| e.path()) {
+        if !mods.iter().any(|m| place(m) == old && size(&m.path) == size(&old)) {
+            if old.is_dir() { fs::remove_dir_all(&old)? } else { fs::remove_file(&old)? }
+        }
+    }
+    for m in mods.iter().filter(|m| !place(m).exists()) {
+        copy(&m.path, &place(m)).with_context(|| format!("Мод {} не скопирован на сервер", m.name))?;
+    }
+    fs::write(server.join(SWITCHES), mods.iter().map(|m| format!("mod.{}:true\n", m.id)).collect::<String>())?;
+    Ok(())
+}
+
+/// How many files and bytes a file or folder holds.
+fn size(path: &Path) -> (u64, u64) {
+    if !path.is_dir() {
+        return (1, fs::metadata(path).map_or(0, |m| m.len()));
+    }
+    let inside = fs::read_dir(path).into_iter().flatten().flatten().map(|e| size(&e.path()));
+    inside.fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+}
+
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    if !from.is_dir() {
+        fs::copy(from, to)?;
+        return Ok(());
+    }
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)?.flatten() {
+        copy(&entry.path(), &to.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+/// The server has made or opened `world` with `mods`: the world keeps them, as single-player's do.
+pub fn keep_world_mods(world: &Path, mods: &[String]) -> Result<()> {
+    if !mods.is_empty() && !world.join(WORLD_MODS).exists() {
+        fs::write(world.join(WORLD_MODS), serde_json::to_string_pretty(&serde_json::json!({ "mods": mods }))?)?;
+    }
+    Ok(())
+}
+
+/// Installs a server's mod this launcher carries, without switching it on.
+pub fn have_own(game: &Path, id: &str) -> Result<()> {
+    if installed(game).iter().any(|m| m.id == id && m.enabled.is_some()) { Ok(()) } else { unpack_own(game, id) }
+}
+
+/// The content mods Horizon's next start plays with: `Some` to join a server that has these,
+/// `None` for the player's own choice. The switches stay as they are: Horizon starts with the
+/// mods of the last world (this file) as long as the switches are the same as then.
+pub fn start_with(game: &Path, home: &Path, mods: Option<&[String]>) -> Result<()> {
+    let path = home.join("last-content.json");
+    let Some(mods) = mods else {
+        if fs::read_to_string(&path).is_ok_and(|t| t.contains("for_server")) {
+            fs::remove_file(&path)?;
+        }
+        return Ok(());
+    };
+    let content = content_mods(game);
+    let ids = |keep: &dyn Fn(&Installed) -> bool| content.iter().filter(|m| keep(m)).map(|m| m.id.clone()).collect::<Vec<_>>();
+    let start = serde_json::json!({ "mods": ids(&|m| mods.contains(&m.id)), "enabled": ids(&|m| m.enabled == Some(true)), "for_server": true });
+    fs::write(&path, start.to_string())?;
+    Ok(())
+}
+
+/// Adds mod `id` to a world made without it, or takes it out.
+pub fn set_world_mod(game: &Path, folder: &str, id: &str, on: bool) -> Result<()> {
+    let mut mods = world_mods(game, folder).unwrap_or_else(|| switches(game).into_iter().filter(|(_, on)| *on).map(|(id, _)| id).collect());
+    mods.retain(|m| m != id);
+    if on {
+        mods.push(id.to_owned());
+        mods.sort();
+    }
+    let text = serde_json::to_string_pretty(&serde_json::json!({ "mods": mods }))?;
+    fs::write(game.join("saves").join(folder).join(WORLD_MODS), &text)?;
+    // The friends' server has its own copy of the world.
+    let on_server = game.with_file_name("friend-server").join(folder);
+    if on_server.join("level.dat").exists() {
+        fs::write(on_server.join(WORLD_MODS), &text)?;
+    }
+    Ok(())
 }
 
 /// Writes the bundled Xray pack into `game/resourcepacks/` and selects it (topmost).
@@ -217,8 +406,8 @@ pub fn installed(game: &Path) -> Vec<Installed> {
     for (folder, kind) in [("resourcepacks", "Ресурс-пак"), ("shaderpacks", "Шейдеры")] {
         for path in entries(folder) {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if name.ends_with(".txt") {
-                continue; // a shader pack's saved options
+            if name.ends_with(".txt") || name.ends_with(".version") {
+                continue; // a shader pack's saved options, ZyntraGlass' stamp
             }
             out.push(Installed { id: name.clone(), name, path, enabled: None, kind });
         }
@@ -396,4 +585,104 @@ fn disable_pack(options: &Path, entry: &str) -> Result<()> {
         fs::write(options, lines.join("\n") + "\n")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game folder of this test alone.
+    fn game(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("zyntra-test-{name}-{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(root.join("game/saves")).unwrap();
+        fs::create_dir_all(root.join("home")).unwrap();
+        root.join("game")
+    }
+
+    fn world(game: &Path, name: &str, mods: Option<&str>) {
+        let dir = game.join("saves").join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("level.dat"), "").unwrap();
+        if let Some(mods) = mods {
+            fs::write(dir.join(WORLD_MODS), mods).unwrap();
+        }
+    }
+
+    fn on(game: &Path) -> Option<bool> {
+        installed(game).iter().find(|m| m.id == BEASTS_ID).and_then(|m| m.enabled)
+    }
+
+    #[test]
+    fn a_bundled_mod_installs_switches_and_updates() {
+        let game = game("own");
+        assert!(is_own(BEASTS_ID) && !is_own("minimap"));
+        assert_eq!(on(&game), None);
+        install_own(&game, BEASTS_ID).unwrap();
+        assert_eq!(on(&game), Some(true));
+        assert!(adds_content(&game.join("horizon-mods").join(BEASTS_ID), BEASTS_ID));
+        set_enabled(&game, BEASTS_ID, false).unwrap();
+        assert_eq!(update_own(&game).unwrap(), Vec::<String>::new());
+        // An older version is replaced as a whole, and stays off.
+        let dir = game.join("horizon-mods").join(BEASTS_ID);
+        fs::write(dir.join("horizon-mod.toml"), "id = \"zyntra_beasts\"\nversion = \"0.0.1\"\n").unwrap();
+        fs::write(dir.join("old.json"), "").unwrap();
+        assert_eq!(update_own(&game).unwrap().len(), 1);
+        assert!(!dir.join("old.json").exists());
+        assert_eq!(on(&game), Some(false));
+        fs::remove_dir_all(game.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn worlds_keep_their_mods() {
+        let game = game("worlds");
+        install_own(&game, BEASTS_ID).unwrap();
+        world(&game, "with", Some("{\"mods\": [\"zyntra_beasts\", \"other\"]}"));
+        world(&game, "without", Some("{\"mods\": []}"));
+        world(&game, "older", None);
+        let with = |name: &str| worlds_with(&game, BEASTS_ID).into_iter().find(|(w, _)| w == name).unwrap().1;
+        assert!(with("with") && !with("without") && with("older"));
+        set_enabled(&game, BEASTS_ID, false).unwrap();
+        assert!(with("with") && !with("older"));
+        set_world_mod(&game, "without", BEASTS_ID, true).unwrap();
+        set_world_mod(&game, "with", BEASTS_ID, false).unwrap();
+        assert!(with("without") && !with("with"));
+        assert_eq!(world_mods(&game, "with").unwrap(), ["other"]);
+        fs::remove_dir_all(game.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn a_server_gets_the_mods_of_its_world_and_a_guest_starts_with_them() {
+        let game = game("server");
+        let (home, server) = (game.with_file_name("home"), game.with_file_name("friend-server"));
+        install_own(&game, CRYSTALS_ID).unwrap();
+        world(&game, "beasts", Some("{\"mods\": [\"zyntra_beasts\"]}"));
+        world(&game, "new", None);
+        let given = |world: &str| {
+            let mods = mods_for_server(&game, &game.join("saves").join(world)).unwrap();
+            give_to_server(&mods, &server).unwrap();
+            let mut there: Vec<String> = fs::read_dir(server.join("horizon-mods")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            there.sort();
+            (there, fs::read_to_string(server.join(SWITCHES)).unwrap())
+        };
+        // The world's own mod, installed for it when missing; then the switched on one of a world without a list.
+        assert_eq!(given("beasts"), (vec![BEASTS_ID.to_owned()], "mod.zyntra_beasts:true\n".to_owned()));
+        assert_eq!(on(&game), Some(false));
+        let made = fs::metadata(server.join("horizon-mods/zyntra_beasts/horizon-mod.toml")).unwrap().modified().unwrap();
+        given("beasts");
+        assert_eq!(made, fs::metadata(server.join("horizon-mods/zyntra_beasts/horizon-mod.toml")).unwrap().modified().unwrap());
+        assert_eq!(given("new"), (vec![CRYSTALS_ID.to_owned()], "mod.zyntra_crystals:true\n".to_owned()));
+
+        start_with(&game, &home, Some(&[BEASTS_ID.to_owned()])).unwrap();
+        let start: serde_json::Value = serde_json::from_str(&fs::read_to_string(home.join("last-content.json")).unwrap()).unwrap();
+        assert_eq!((&start["mods"][0], start["mods"].as_array().unwrap().len()), (&serde_json::json!(BEASTS_ID), 1));
+        assert_eq!(start["enabled"], serde_json::json!([CRYSTALS_ID]));
+        start_with(&game, &home, None).unwrap();
+        assert!(!home.join("last-content.json").exists());
+        // Horizon's own record of the last world is left alone.
+        fs::write(home.join("last-content.json"), "{\"enabled\":[],\"mods\":[]}").unwrap();
+        start_with(&game, &home, None).unwrap();
+        assert!(home.join("last-content.json").exists());
+        fs::remove_dir_all(game.parent().unwrap()).ok();
+    }
 }

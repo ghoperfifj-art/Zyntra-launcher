@@ -1,0 +1,6 @@
+# to the other side of the player, where there is room
+execute at @p[distance=..32,gamemode=!creative,gamemode=!spectator] rotated ~180 0 positioned ^ ^ ^6 if block ~ ~ ~ #minecraft:air if block ~ ~2 ~ #minecraft:air unless block ~ ~-1 ~ #minecraft:air facing entity @p feet run return run tp @s ~ ~ ~ ~ 0
+execute at @p[distance=..32,gamemode=!creative,gamemode=!spectator] rotated ~130 0 positioned ^ ^ ^6 if block ~ ~ ~ #minecraft:air if block ~ ~2 ~ #minecraft:air unless block ~ ~-1 ~ #minecraft:air facing entity @p feet run return run tp @s ~ ~ ~ ~ 0
+execute at @p[distance=..32,gamemode=!creative,gamemode=!spectator] rotated ~230 0 positioned ^ ^ ^6 if block ~ ~ ~ #minecraft:air if block ~ ~2 ~ #minecraft:air unless block ~ ~-1 ~ #minecraft:air facing entity @p feet run return run tp @s ~ ~ ~ ~ 0
+execute at @p[distance=..32,gamemode=!creative,gamemode=!spectator] rotated ~90 0 positioned ^ ^ ^6 if block ~ ~ ~ #minecraft:air if block ~ ~2 ~ #minecraft:air unless block ~ ~-1 ~ #minecraft:air facing entity @p feet run return run tp @s ~ ~ ~ ~ 0
+execute at @p[distance=..32,gamemode=!creative,gamemode=!spectator] rotated ~270 0 positioned ^ ^ ^6 if block ~ ~ ~ #minecraft:air if block ~ ~2 ~ #minecraft:air unless block ~ ~-1 ~ #minecraft:air facing entity @p feet run return run tp @s ~ ~ ~ ~ 0

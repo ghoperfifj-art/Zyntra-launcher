@@ -1,0 +1,1 @@
+{"type":"neoforge:add_spawns","biomes":"#zyntra_beasts:home_voltwisp","spawners":[{"type":"zyntra_beasts:voltwisp","weight":16,"minCount":1,"maxCount":1}]}

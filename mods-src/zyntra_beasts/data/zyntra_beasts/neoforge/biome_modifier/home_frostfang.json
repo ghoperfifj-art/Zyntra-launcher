@@ -1,0 +1,1 @@
+{"type":"neoforge:add_spawns","biomes":"#zyntra_beasts:home_frostfang","spawners":[{"type":"zyntra_beasts:frostfang","weight":12,"minCount":1,"maxCount":2}]}

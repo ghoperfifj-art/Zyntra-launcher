@@ -138,6 +138,8 @@ pub struct App {
     mod_icons: HashMap<String, egui::TextureHandle>,
     /// Selected entry in the Horizon tab of the mods page.
     mod_hz_selected: Option<String>,
+    /// The world a bundled mod is about to be taken out of: the button asks once more.
+    mod_world_confirm: Option<String>,
     hub: Arc<friends::Hub>,
     friend_input: String,
     friend_error: Option<String>,
@@ -227,6 +229,7 @@ impl App {
             mod_selected: None,
             mod_icons: HashMap::new(),
             mod_hz_selected: None,
+            mod_world_confirm: None,
             shaders_state: Arc::default(),
             shader_query: String::new(),
             shader_dirty: None,
@@ -426,6 +429,7 @@ impl App {
                 let mut me = hub_after.me.lock().unwrap();
                 me.visiting = None;
                 me.visiting_address = None;
+                *hub_after.visit_mods.lock().unwrap() = None;
             }
             ctx.request_repaint();
         });
@@ -833,7 +837,10 @@ impl App {
         me.game = target.map(Target::title).unwrap_or_default();
         me.horizon = target.is_some_and(Target::is_horizon);
         me.fine = target == Some(&Target::HorizonFine);
-        me.mods = installed.iter().filter(|i| i.enabled == Some(true)).map(|i| friends::ModRef { id: i.id.clone(), name: i.name.clone() }).collect();
+        // On a server its mods count, whatever this player has switched on.
+        let on = || installed.iter().filter(|i| i.enabled == Some(true)).map(|i| friends::ModRef { id: i.id.clone(), name: i.name.clone() }).collect();
+        let server = self.hub.server_mods.lock().unwrap().clone().or_else(|| self.hub.visit_mods.lock().unwrap().clone());
+        me.mods = server.unwrap_or_else(on);
         me.native = installed.iter().filter(|i| i.kind == "Нативный").map(|i| i.name.clone()).collect();
         me.face = friends::face_hex(&skin);
         // The skin for friends, as small a PNG as it gets (ntfy.sh carries it as text).
@@ -1115,6 +1122,8 @@ impl App {
         self.cfg.target = Some(target.clone());
         let mut cfg = self.cfg.clone();
         cfg.join_server = Some(address.to_owned());
+        cfg.join_mods = presence.mods.iter().map(|m| m.id.clone()).collect();
+        *self.hub.visit_mods.lock().unwrap() = Some(presence.mods.clone());
         let manifest = self.remote.lock().unwrap().manifest.clone();
         let mods = presence.mods.clone();
         let (close, hide) = (cfg.close_on_launch, cfg.hide_on_launch);
@@ -1295,6 +1304,7 @@ impl App {
         self.cfg.target = Some(target.clone());
         let mut cfg = self.cfg.clone();
         cfg.join_server = Some(format!("127.0.0.1:{}", friends::SERVER_PORT));
+        cfg.join_mods = self.hub.server_mods.lock().unwrap().iter().flatten().map(|m| m.id.clone()).collect();
         let manifest = self.remote.lock().unwrap().manifest.clone();
         let hide = cfg.hide_on_launch;
         self.spawn_job(ctx, "Запуск", false, hide, move |task| run_target(&cfg, manifest.as_ref(), &target, true, task));
@@ -1481,6 +1491,12 @@ impl App {
             return Some(tex.id());
         }
         let mut st = self.mods_state.lock().unwrap();
+        // A mod bundled with Zyntra carries its own picture.
+        if hz_mods::is_own(project_id) && st.icon_requested.insert(project_id.to_owned()) {
+            if let Some(img) = hz_mods::own_file(project_id, "icon.png").and_then(|b| image::load_from_memory(&b).ok()) {
+                st.icons.insert(project_id.to_owned(), skin::to_color_image(&img.resize(144, 144, image::imageops::FilterType::Triangle).to_rgba8()));
+            }
+        }
         if let Some(img) = st.icons.remove(project_id) {
             drop(st);
             let tex = ctx.load_texture(format!("mod-{project_id}"), img, egui::TextureOptions::LINEAR);
@@ -1851,8 +1867,8 @@ impl App {
         let native_selected = native::selected(&self.cfg.game_dir);
         let query = self.mod_query.trim().to_lowercase();
         let mut entries: Vec<(String, String, String, String, Option<String>)> = vec![
+            (hz_mods::BEASTS_ID.into(), "Zyntra Beasts".into(), "Питомцы с окном приказов, девять руд, оружие и броня".into(), "Zyntra".into(), None),
             (NATIVE_BUILD_ID.into(), "Сборка Horizon".into(), "Нативные моды: Freecam, Minimap и другие".into(), "Zyntra".into(), None),
-            
             (hz_mods::CRYSTALS_ID.into(), "Zyntra Crystals".into(), "Кристальный блок, осколки и кристальный меч".into(), "Zyntra".into(), None),
             (hz_mods::XRAY_ID.into(), "Zyntra Xray".into(), "Ресурс-пак: руды видно сквозь камень".into(), "Zyntra".into(), None),
         ];
@@ -1862,7 +1878,7 @@ impl App {
             entries.push((pr.id.clone(), pr.name.clone(), format!("{} · {}", pr.kind_ru(), pr.summary), right, pr.icon.clone()));
         }
         entries.retain(|e| query.is_empty() || e.1.to_lowercase().contains(&query) || e.2.to_lowercase().contains(&query));
-        let selected_id = self.mod_hz_selected.clone().unwrap_or_else(|| NATIVE_BUILD_ID.into());
+        let selected_id = self.mod_hz_selected.clone().unwrap_or_else(|| hz_mods::BEASTS_ID.into());
 
         card(&p, list);
         text(&p, list.left_top() + vec2(22.0, 20.0), Align2::LEFT_TOP, "Моды для Horizon", bold(19.0), TEXT);
@@ -1917,7 +1933,8 @@ impl App {
             self.horizon_detail(ctx, ui, side, &selected_id, project, &game, &installed);
             return;
         }
-        let installed_h = (side.height() * 0.38).clamp(160.0, 280.0);
+        // Zyntra Beasts lists the worlds too: more of the column is its.
+        let installed_h = if selected_id == hz_mods::BEASTS_ID { 160.0 } else { (side.height() * 0.38).clamp(160.0, 280.0) };
         let detail = Rect::from_min_max(side.min, Pos2::new(side.right(), side.bottom() - installed_h));
         let bottom = Rect::from_min_max(Pos2::new(side.left(), detail.bottom()), side.max);
         self.horizon_detail(ctx, ui, detail, &selected_id, project, &game, &installed);
@@ -2145,6 +2162,12 @@ impl App {
             return;
         }
 
+        if id == hz_mods::BEASTS_ID {
+            let there = installed.iter().find(|i| i.id == id).and_then(|i| i.enabled);
+            egui::ScrollArea::vertical().id_salt("hz_beasts_scroll").auto_shrink([false; 2]).show(&mut c, |ui| self.beasts_detail(ctx, ui, game, there, running));
+            return;
+        }
+
         if id == hz_mods::CRYSTALS_ID {
             let is_installed = installed.iter().any(|i| i.id == hz_mods::CRYSTALS_ID);
             c.label(egui::RichText::new("Zyntra Crystals").font(bold(20.0)).color(TEXT));
@@ -2154,7 +2177,7 @@ impl App {
             if primary(&mut c, label, vec2(inner.width().min(260.0), 44.0), !running).clicked() {
                 let game = game.to_path_buf();
                 self.spawn_job(ctx, "Установка Zyntra Crystals", false, false, move |task| {
-                    hz_mods::install_crystals(&game)?;
+                    hz_mods::install_own(&game, hz_mods::CRYSTALS_ID)?;
                     task.log("Zyntra Crystals установлен и включён");
                     Ok(None)
                 });
@@ -2221,6 +2244,85 @@ impl App {
                 Ok(None)
             });
         }
+    }
+
+    /// Zyntra Beasts: what it is, install, on and off, and the worlds it plays in. `there`: Some when installed, true when on.
+    fn beasts_detail(&mut self, ctx: &egui::Context, ui: &mut Ui, game: &Path, there: Option<bool>, running: bool) {
+        let width = ui.available_width() - 10.0;
+        let banner = self.mod_icons.entry("beasts-banner".to_owned()).or_insert_with(|| {
+            let img = image::load_from_memory(include_bytes!("../assets/beasts_banner.jpg")).expect("beasts_banner.jpg").to_rgba8();
+            ctx.load_texture("beasts-banner", skin::to_color_image(&img), egui::TextureOptions::LINEAR)
+        });
+        let size = banner.size_vec2();
+        ui.add(egui::Image::new((banner.id(), size)).fit_to_exact_size(vec2(width, width * size.y / size.x)).corner_radius(14));
+        ui.label(egui::RichText::new("Zyntra Beasts").font(bold(20.0)).color(TEXT));
+        let about = if there.is_some() {
+            "Зверя приручают костью, вместе с ним даётся свисток: правая кнопка мыши открывает окно приказов. Руды растут под землёй. \
+             В творческом режиме у мода своя вкладка."
+        } else {
+            "Пять зверей, которых можно приручить костью. Свисток открывает окно приказов: следовать, защищать, добывать руду, \
+             ждать. Питомцы дерутся, растут по уровням и надевают броню, а очки прокачки идут на силу, здоровье и добычу. \
+             Ещё в мире появляются девять руд: из них делаются оружие, инструменты и доспехи со своими свойствами."
+        };
+        ui.label(egui::RichText::new(about).color(MUTED).size(12.5));
+        ui.add_space(4.0);
+        let Some(on) = there else {
+            if primary(ui, "⬇ Установить", vec2(width.min(260.0), 44.0), !running).clicked() {
+                let game = game.to_path_buf();
+                self.spawn_job(ctx, "Установка Zyntra Beasts", false, false, move |task| {
+                    hz_mods::install_own(&game, hz_mods::BEASTS_ID)?;
+                    task.log("Zyntra Beasts установлен и включён. Первый запуск Horizon после этого дольше обычного");
+                    Ok(None)
+                });
+            }
+            ui.label(egui::RichText::new("Первый запуск Horizon после установки на минуту-две дольше: игра добавляет новые блоки и предметы.").color(MUTED).size(12.0));
+            return;
+        };
+        ui.horizontal(|ui| {
+            for (label, value) in [("Включён", true), ("Выключен", false)] {
+                if pill(ui, label, on == value).clicked() && on != value {
+                    if let Err(e) = hz_mods::set_enabled(game, hz_mods::BEASTS_ID, value) {
+                        self.task.log(format!("Zyntra Beasts: {e:#}"));
+                    }
+                }
+            }
+        });
+        ui.label(egui::RichText::new("Это для новых миров. Готовые миры помнят свои моды сами:").color(MUTED).size(12.0));
+        let worlds = hz_mods::worlds_with(game, hz_mods::BEASTS_ID);
+        if worlds.is_empty() {
+            return;
+        }
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("Готовые миры").font(bold(14.5)).color(ACCENT));
+        let mut change = None;
+        for (i, (world, with)) in worlds.iter().enumerate() {
+            let (r, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
+            let p = ui.painter().clone();
+            text_fit(&p, r.left_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER, world, font(13.0), if *with { TEXT } else { MUTED }, r.width() - 150.0);
+            let asked = self.mod_world_confirm.as_deref() == Some(world);
+            let button = Rect::from_min_max(Pos2::new(r.right() - 130.0, r.center().y - 12.0), Pos2::new(r.right(), r.center().y + 12.0));
+            let label = if !*with { "Добавить мод" } else if asked { "Точно убрать?" } else { "✔ с модом" };
+            if small_button(ui, button, ui.id().with(("beasts-world", i)), label, *with && !asked) {
+                if *with && !asked {
+                    self.mod_world_confirm = Some(world.clone());
+                } else {
+                    self.mod_world_confirm = None;
+                    change = Some((world.clone(), !*with));
+                }
+            }
+        }
+        if let Some((world, with)) = change {
+            match hz_mods::set_world_mod(game, &world, hz_mods::BEASTS_ID, with) {
+                Ok(()) => self.task.log(format!("{world}: Zyntra Beasts {}", if with { "добавлен" } else { "убран" })),
+                Err(e) => self.task.log(format!("{world}: {e:#}")),
+            }
+        }
+        let note = if self.mod_world_confirm.is_some() {
+            "Если убрать мод из мира, его питомцы, руды, блоки и вещи из этого мира исчезнут."
+        } else {
+            "В старом мире руды и звери появятся там, где ты ещё не был."
+        };
+        ui.label(egui::RichText::new(note).color(if self.mod_world_confirm.is_some() { RED } else { MUTED }).size(12.0));
     }
 
     fn horizon_installed(&mut self, ui: &mut Ui, rect: Rect, game: &Path, installed: Vec<hz_mods::Installed>) {
@@ -2934,7 +3036,7 @@ fn run_target(cfg: &Config, manifest: Option<&Manifest>, target: &Target, play: 
             return Ok(None);
         }
         let skin_file = skin::effective_path(cfg.skin_path.as_deref(), game);
-        let player = horizon::Player { name: &cfg.nickname, skin: skin_file.as_deref(), slim: cfg.skin_slim, server: cfg.join_server.as_deref() };
+        let player = horizon::Player { name: &cfg.nickname, skin: skin_file.as_deref(), slim: cfg.skin_slim, server: cfg.join_server.as_deref(), server_mods: &cfg.join_mods };
         // «Horizon OptiFine» is the same install with Zyntra Fine, its extras and zoom.
         let fine = (*target == Target::HorizonFine).then_some((&cfg.fine, &cfg.hz_extras));
         if cfg.max_gamma {
