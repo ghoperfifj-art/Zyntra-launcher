@@ -1070,7 +1070,7 @@ def build(w, text, png, lang, own_ores):
     w(f"data/{ID}/horizon/item/hall_map.json", {"template": "minecraft:stick", "max_stack_size": 1, "rarity": "uncommon", "components": {
         "minecraft:consumable": {"consume_seconds": 10000, "animation": "none", "has_consume_particles": False, "sound": "minecraft:intentionally_empty"},
         "minecraft:lore": [{"translate": f"{ID}.hall_map.1", "color": "gray", "italic": False}]}})
-    w(f"data/{ID}/recipe/hall_map.json", {"type": "minecraft:crafting_shapeless", "category": "equipment", "ingredients": ["minecraft:paper", "minecraft:compass", f"{ID}:amber"], "result": {"id": f"{ID}:hall_map"}})
+    w(f"data/{ID}/recipe/hall_map.json", {"type": "minecraft:crafting_shapeless", "category": "equipment", "ingredients": ["minecraft:paper", "minecraft:compass", f"{ID}:amber_gem"], "result": {"id": f"{ID}:hall_map"}})
     w(f"data/{ID}/tags/worldgen/structure/on_hall_maps.json", {"values": [f"{ID}:{n}" for n in halls.HALLS]})
     ru[f"item.{ID}.hall_map"], en[f"item.{ID}.hall_map"] = "Карта логова", "Map of a Hall"
     ru[f"{ID}.hall_map.1"], en[f"{ID}.hall_map.1"] = "Нажмите: отметит ближайшее логово босса", "Use it to mark the nearest hall of a boss"

@@ -2,6 +2,7 @@
 the launcher's build only packs it."""
 import json
 import pathlib
+import re
 import shutil
 
 import beasts
@@ -10,6 +11,16 @@ import ores
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ID = ores.ID
+
+
+def known_items():
+    """Every item of the mod that a recipe or a loot table names is one it has: the game makes an empty item of a wrong name and says nothing."""
+    own = ROOT / "data" / ID / "horizon"
+    have = {f"{ID}:{p.stem}" for d in ("item", "block") for p in (own / d).glob("*.json")}
+    for d in ("recipe", "loot_table"):
+        for p in (ROOT / "data" / ID / d).rglob("*.json"):
+            wrong = set(re.findall(rf'"({ID}:[a-z_0-9]+)"', p.read_text(encoding="utf-8"))) - have
+            assert not wrong, f"{p.relative_to(ROOT)}: no such item {sorted(wrong)}"
 
 
 def main():
@@ -48,6 +59,7 @@ def main():
     lang["en_us"][f"itemGroup.{ID}"] = "Zyntra: beasts and ores"
     for code, texts in lang.items():
         w(f"assets/{ID}/lang/{code}.json", dict(sorted(texts.items())))
+    known_items()
     files = [p for d in ("assets", "data") for p in (ROOT / d).rglob("*") if p.is_file()]
     print(len(files), "files,", sum(p.stat().st_size for p in files) // 1024, "KiB")
 

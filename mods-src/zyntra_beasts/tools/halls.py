@@ -662,13 +662,13 @@ HALLS = {  # name: how it is built, whose it is, where it stands, what it is cal
     "storm": (storm, "voltar", ["minecraft:plains", "minecraft:sunflower_plains", "minecraft:savanna", "minecraft:savanna_plateau", "minecraft:birch_forest", "minecraft:flower_forest"], ("Грозовой шпиль", "Storm Spire")),
 }
 LOOT = {  # what its chests hold besides bread and iron: (item, from, to, weight)
-    "forge": [("zb:titanium_ingot", 1, 3, 8), ("zb:mythril_ingot", 1, 2, 4), ("zb:sapphire", 1, 3, 6), ("minecraft:amethyst_shard", 3, 8, 8), ("minecraft:diamond", 1, 2, 4)],
-    "citadel": [("zb:ruby", 1, 4, 9), ("zb:adamant_ingot", 1, 1, 2), ("minecraft:gold_ingot", 3, 8, 9), ("minecraft:blaze_powder", 2, 6, 6), ("minecraft:golden_apple", 1, 1, 4)],
-    "spire": [("zb:silver_ingot", 2, 6, 9), ("zb:sapphire", 1, 4, 8), ("zb:cobalt_ingot", 1, 3, 6), ("minecraft:diamond", 1, 2, 4), ("minecraft:blue_ice", 2, 6, 5)],
-    "sanctuary": [("zb:amber", 2, 6, 10), ("minecraft:emerald", 2, 6, 7), ("zb:cobalt_ingot", 1, 3, 6), ("minecraft:glow_berries", 3, 9, 6), ("minecraft:golden_carrot", 2, 5, 5)],
-    "storm": [("zb:titanium_ingot", 1, 3, 7), ("zb:astral", 1, 1, 2), ("minecraft:copper_ingot", 6, 14, 8), ("minecraft:ender_pearl", 1, 3, 6), ("minecraft:lightning_rod", 1, 2, 4)],
+    "forge": [("zb:titanium_ingot", 1, 3, 8), ("zb:mythril_ingot", 1, 2, 4), ("zb:sapphire_gem", 1, 3, 6), ("minecraft:amethyst_shard", 3, 8, 8), ("minecraft:diamond", 1, 2, 4)],
+    "citadel": [("zb:ruby_gem", 1, 4, 9), ("zb:adamant_ingot", 1, 1, 2), ("minecraft:gold_ingot", 3, 8, 9), ("minecraft:blaze_powder", 2, 6, 6), ("minecraft:golden_apple", 1, 1, 4)],
+    "spire": [("zb:silver_ingot", 2, 6, 9), ("zb:sapphire_gem", 1, 4, 8), ("zb:cobalt_ingot", 1, 3, 6), ("minecraft:diamond", 1, 2, 4), ("minecraft:blue_ice", 2, 6, 5)],
+    "sanctuary": [("zb:amber_gem", 2, 6, 10), ("minecraft:emerald", 2, 6, 7), ("zb:cobalt_ingot", 1, 3, 6), ("minecraft:glow_berries", 3, 9, 6), ("minecraft:golden_carrot", 2, 5, 5)],
+    "storm": [("zb:titanium_ingot", 1, 3, 7), ("zb:astral_gem", 1, 1, 2), ("minecraft:copper_ingot", 6, 14, 8), ("minecraft:ender_pearl", 1, 3, 6), ("minecraft:lightning_rod", 1, 2, 4)],
 }
-COMMON = [("minecraft:iron_ingot", 2, 6, 10), ("minecraft:bread", 2, 5, 8), ("minecraft:cooked_beef", 2, 5, 7), ("minecraft:experience_bottle", 2, 6, 6), ("minecraft:arrow", 6, 16, 6), ("zb:amber", 1, 3, 5)]
+COMMON = [("minecraft:iron_ingot", 2, 6, 10), ("minecraft:bread", 2, 5, 8), ("minecraft:cooked_beef", 2, 5, 7), ("minecraft:experience_bottle", 2, 6, 6), ("minecraft:arrow", 6, 16, 6), ("zb:amber_gem", 1, 3, 5)]
 _built = {}
 
 
