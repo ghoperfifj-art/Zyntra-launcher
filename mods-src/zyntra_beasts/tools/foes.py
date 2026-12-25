@@ -311,7 +311,7 @@ execute if score @s zb.quiet matches 60.. if entity @s[tag=zb.homed] run functio
     f["boss/home"] = "\n".join(["scoreboard players operation #den zb.t = @s zb.den", "tag @s add zb.back", "execute as @e[type=minecraft:marker,tag=zb.lair] if score @s zb.den = #den zb.t run tp @e[tag=zb.back] @s", "tag @s remove zb.back", "execute at @s run particle minecraft:poof ~ ~2 ~ 1 1.6 1 .05 60"])
     f["boss/retire"] = "scoreboard players set @s zb.quiet 0\nfunction zb:boss/home\ntag @s add zb.heal\nfunction zb:boss/healing\nexecute at @s run function zb:boss/lie"
     f["boss/rage"] = "\n".join(["scoreboard players set @s zb.phase 2", "scoreboard players set @s zb.job 8", "scoreboard players set @s zb.step 0", "scoreboard players operation @s zb.wait = #now zb.t", "attribute @s minecraft:movement_speed modifier add zb:rage 0.2 add_multiplied_base", "particle minecraft:explosion_emitter ~ ~2.4 ~", sound("entity.warden.sonic_boom", 1.4, .6)])
-    f["boss/choose"] = "\n".join(["scoreboard players set @s zb.step 0", "# in a rage it calls its own, every half a minute", "execute if score @s zb.phase matches 2 if score @s zb.wait <= #now zb.t run return run scoreboard players set @s zb.job 4",
+    f["boss/choose"] = "\n".join(["scoreboard players set @s zb.step 0", "# in a rage it calls its own, every half a minute, while there are few of them", "execute store result score #g zb.t if entity @e[tag=zb.warder,distance=..44]", "execute if score @s zb.phase matches 2 if score @s zb.wait <= #now zb.t if score #g zb.t matches ..4 run return run scoreboard players set @s zb.job 4",
                                   "execute store result score #a zb.t run random value 1..2", "scoreboard players operation @s zb.si += #a zb.t", "execute if score @s zb.si matches 4.. run scoreboard players remove @s zb.si 3", "scoreboard players operation @s zb.job = @s zb.si"])
     f["boss/act"] = "\n".join(["scoreboard players add @s zb.step 1", "tag @s add zb.now", "function zb:boss/act_by", "tag @e[tag=zb.now] remove zb.now"])
     f["boss/act_by"] = "\n".join(by("act"))
@@ -340,7 +340,8 @@ tag @e[type=minecraft:item_display,tag=zb.bb,tag=zb.held,tag=!zb.dying] remove z
 
     # ---- the lair: a marker in the middle of the hall
     f["lair/look"] = "\n".join(["execute store result score #d zb.t run difficulty", "execute if score #d zb.t matches 0 run return 0", "execute if score @s zb.wait > #now zb.t run return 0", "execute unless score @s zb.den matches 1.. run function zb:lair/number",
-                                "scoreboard players operation #den zb.t = @s zb.den", "scoreboard players set #alive zb.t 0", "execute as @e[tag=zb.boss] if score @s zb.den = #den zb.t run scoreboard players set #alive zb.t 1", "execute if score #alive zb.t matches 1 run return 0", "execute unless entity @a[distance=..42,limit=1] run return 0"]
+                                "scoreboard players operation #den zb.t = @s zb.den", "scoreboard players set #alive zb.t 0", "execute as @e[tag=zb.boss] if score @s zb.den = #den zb.t run scoreboard players set #alive zb.t 1", "# one that is falling just now still has its body here",
+                                "execute as @e[type=minecraft:item_display,tag=zb.bb] if score @s zb.den = #den zb.t run scoreboard players set #alive zb.t 1", "execute if score #alive zb.t matches 1 run return 0", "execute unless entity @a[distance=..42,limit=1] run return 0"]
                                + [f"execute if entity @s[tag=zb.l_{n}] run return run function zb:lair/{n}" for n in BOSSES])
     f["lair/number"] = "scoreboard players add #next zb.id 1\nscoreboard players operation @s zb.den = #next zb.id"
     f["lair/rest"] = f"scoreboard players operation @s zb.wait = #now zb.t\nscoreboard players add @s zb.wait {REST}"

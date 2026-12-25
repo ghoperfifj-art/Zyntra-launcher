@@ -819,11 +819,19 @@ advancement revoke @s only zb:map
 execute if score @s zb.cd > #now zb.t run return 0
 scoreboard players operation @s zb.cd = #now zb.t
 scoreboard players add @s zb.cd 40
-execute unless items entity @s weapon.mainhand zb:hall_map unless items entity @s weapon.offhand zb:hall_map run return 0
-execute at @s store result score #ok zb.t run loot give @s loot zb:maps/hall
-execute if score #ok zb.t matches 0 run return run title @s actionbar {t("say.nomap", color='"gray"')}
-clear @s zb:hall_map 1
-playsound minecraft:ui.cartography_table.take_result player @s ~ ~ ~ 1 1
+execute if items entity @s weapon.mainhand zb:hall_map run return run function zb:map/draw {{slot:"weapon.mainhand"}}
+execute if items entity @s weapon.offhand zb:hall_map run function zb:map/draw {{slot:"weapon.offhand"}}
+"""
+    f["map/draw"] = f"""
+# the sheet in the hand turns into a real map; where no hall is to be found it stays as it was
+$item replace entity @s $(slot) with minecraft:buried_treasure_map[item_name={t("map.name", color='"gold"')}]
+$execute at @s run item modify entity @s $(slot) {{type:"minecraft:exploration_map",destination:"#{ID}:on_hall_maps",decoration:"minecraft:red_x",zoom:2,search_radius:60,skip_existing_chunks:true}}
+$execute if items entity @s $(slot) *[minecraft:map_id] run return run function zb:map/done
+$item replace entity @s $(slot) with zb:hall_map
+title @s actionbar {t("say.nomap", color='"gray"')}
+"""
+    f["map/done"] = f"""
+execute at @s run playsound minecraft:ui.cartography_table.take_result player @s ~ ~ ~ 1 1
 title @s actionbar {t("say.map", color='"gold"')}
 """
     # ---- the window: called as the player, the pet is tagged zb.this
@@ -1059,13 +1067,11 @@ def build(w, text, png, lang, own_ores):
     ru[f"{ID}.whistle.2"], en[f"{ID}.whistle.2"] = "В воздух: окно ближайшего питомца", "Use in the air: the nearest pet's window"
     # the map
     png("item/hall_map", hall_map()); flat(w, "hall_map")
-    w(f"data/{ID}/horizon/item/hall_map.json", {"template": "minecraft:stick", "max_stack_size": 16, "rarity": "uncommon", "components": {
+    w(f"data/{ID}/horizon/item/hall_map.json", {"template": "minecraft:stick", "max_stack_size": 1, "rarity": "uncommon", "components": {
         "minecraft:consumable": {"consume_seconds": 10000, "animation": "none", "has_consume_particles": False, "sound": "minecraft:intentionally_empty"},
         "minecraft:lore": [{"translate": f"{ID}.hall_map.1", "color": "gray", "italic": False}]}})
     w(f"data/{ID}/recipe/hall_map.json", {"type": "minecraft:crafting_shapeless", "category": "equipment", "ingredients": ["minecraft:paper", "minecraft:compass", f"{ID}:amber"], "result": {"id": f"{ID}:hall_map"}})
     w(f"data/{ID}/tags/worldgen/structure/on_hall_maps.json", {"values": [f"{ID}:{n}" for n in halls.HALLS]})
-    w(f"data/{ID}/loot_table/maps/hall.json", {"type": "minecraft:chest", "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:buried_treasure_map", "modifier": [
-        {"type": "minecraft:exploration_map", "destination": f"#{ID}:on_hall_maps", "decoration": "minecraft:red_x", "zoom": 2, "search_radius": 60, "skip_existing_chunks": False}, {"type": "minecraft:filtered", "item_filter": {"predicates": {"minecraft:map_id": {}}}, "on_fail": {"type": "minecraft:discard"}}, {"type": "minecraft:set_name", "name": {"translate": f"{ID}.map.name", "color": "gold", "italic": False}, "target": "item_name"}]}]}]})
     ru[f"item.{ID}.hall_map"], en[f"item.{ID}.hall_map"] = "Карта логова", "Map of a Hall"
     ru[f"{ID}.hall_map.1"], en[f"{ID}.hall_map.1"] = "Нажмите: отметит ближайшее логово босса", "Use it to mark the nearest hall of a boss"
     for name, value in advancements().items():

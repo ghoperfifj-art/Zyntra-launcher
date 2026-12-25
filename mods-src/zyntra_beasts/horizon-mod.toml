@@ -1,6 +1,6 @@
 id = "zyntra_beasts"
 name = "Zyntra Beasts"
-version = "0.2.0"
+version = "0.3.0"
 description = "Tameable beasts that follow, guard and dig ore on your orders, nine new ores with tools and armour, five hostile mobs and five bosses in halls of their own."
 authors = ["Zyntra Launcher"]
 # A content mod: data/ and assets/ only, no code (API 0.2). tools/make.py writes both folders.

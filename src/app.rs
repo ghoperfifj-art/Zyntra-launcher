@@ -1867,7 +1867,7 @@ impl App {
         let native_selected = native::selected(&self.cfg.game_dir);
         let query = self.mod_query.trim().to_lowercase();
         let mut entries: Vec<(String, String, String, String, Option<String>)> = vec![
-            (hz_mods::BEASTS_ID.into(), "Zyntra Beasts".into(), "Питомцы с окном приказов, девять руд, оружие и броня".into(), "Zyntra".into(), None),
+            (hz_mods::BEASTS_ID.into(), "Zyntra Beasts".into(), "Питомцы с окном приказов, девять руд, враги и пять боссов".into(), "Zyntra".into(), None),
             (NATIVE_BUILD_ID.into(), "Сборка Horizon".into(), "Нативные моды: Freecam, Minimap и другие".into(), "Zyntra".into(), None),
             (hz_mods::CRYSTALS_ID.into(), "Zyntra Crystals".into(), "Кристальный блок, осколки и кристальный меч".into(), "Zyntra".into(), None),
             (hz_mods::XRAY_ID.into(), "Zyntra Xray".into(), "Ресурс-пак: руды видно сквозь камень".into(), "Zyntra".into(), None),
@@ -2249,20 +2249,16 @@ impl App {
     /// Zyntra Beasts: what it is, install, on and off, and the worlds it plays in. `there`: Some when installed, true when on.
     fn beasts_detail(&mut self, ctx: &egui::Context, ui: &mut Ui, game: &Path, there: Option<bool>, running: bool) {
         let width = ui.available_width() - 10.0;
-        let banner = self.mod_icons.entry("beasts-banner".to_owned()).or_insert_with(|| {
-            let img = image::load_from_memory(include_bytes!("../assets/beasts_banner.jpg")).expect("beasts_banner.jpg").to_rgba8();
-            ctx.load_texture("beasts-banner", skin::to_color_image(&img), egui::TextureOptions::LINEAR)
-        });
-        let size = banner.size_vec2();
-        ui.add(egui::Image::new((banner.id(), size)).fit_to_exact_size(vec2(width, width * size.y / size.x)).corner_radius(14));
+        self.banner(ctx, ui, "beasts-banner", include_bytes!("../assets/beasts_banner.jpg"), width);
         ui.label(egui::RichText::new("Zyntra Beasts").font(bold(20.0)).color(TEXT));
         let about = if there.is_some() {
             "Зверя приручают костью, вместе с ним даётся свисток: правая кнопка мыши открывает окно приказов. Руды растут под землёй. \
-             В творческом режиме у мода своя вкладка."
+             Боссы ждут в пяти логовах; дорогу покажет карта логова: бумага, компас и янтарь. В творческом режиме у мода своя вкладка."
         } else {
             "Пять зверей, которых можно приручить костью. Свисток открывает окно приказов: следовать, защищать, добывать руду, \
              ждать. Питомцы дерутся, растут по уровням и надевают броню, а очки прокачки идут на силу, здоровье и добычу. \
-             Ещё в мире появляются девять руд: из них делаются оружие, инструменты и доспехи со своими свойствами."
+             Девять новых руд идут на оружие, инструменты и доспехи. По ночам и в пещерах бродят пять новых врагов, а в пяти логовах \
+             ждут боссы: с них падают руды, сердце для прокачки и яйцо питомца."
         };
         ui.label(egui::RichText::new(about).color(MUTED).size(12.5));
         ui.add_space(4.0);
@@ -2320,7 +2316,7 @@ impl App {
         let note = if self.mod_world_confirm.is_some() {
             "Если убрать мод из мира, его питомцы, руды, блоки и вещи из этого мира исчезнут."
         } else {
-            "В старом мире руды и звери появятся там, где ты ещё не был."
+            "В старом мире руды, звери и логова появятся там, где ты ещё не был."
         };
         ui.label(egui::RichText::new(note).color(if self.mod_world_confirm.is_some() { RED } else { MUTED }).size(12.0));
     }
@@ -2530,10 +2526,49 @@ impl App {
         self.installed_shaders(ui, bottom);
     }
 
+    /// Zyntra Light, the shader pack that comes with the launcher: shown until another is chosen in the list.
+    fn light_detail(&mut self, ctx: &egui::Context, ui: &mut Ui, rect: Rect) {
+        let mut c = child_ui(ui, rect.shrink2(vec2(20.0, 18.0)), "light_detail", Layout::top_down(Align::Min));
+        let on = self.cfg.fine.shader_pack == hz_mods::LIGHT;
+        let mut turn = false;
+        egui::ScrollArea::vertical().id_salt("light_scroll").auto_shrink([false; 2]).show(&mut c, |ui| {
+            let width = ui.available_width() - 10.0;
+            self.banner(ctx, ui, "light-banner", include_bytes!("../assets/light_banner.jpg"), width);
+            ui.label(egui::RichText::new("Zyntra Light").font(bold(20.0)).color(TEXT));
+            let about = "Наш лёгкий шейдер для Horizon: закаты, тёплое солнце и огонь, вода с волнами и бликами, трава и листва на ветру. \
+                         Кадров отнимает немного, поэтому подходит и для обычных компьютеров.";
+            ui.label(egui::RichText::new(about).color(MUTED).size(12.5));
+            ui.add_space(4.0);
+            turn = primary(ui, if on { "Выключить" } else { "Включить" }, vec2(width.min(260.0), 44.0), true).clicked();
+            let note = "Тени от солнца и другие настройки — в игре: «Настройки графики», «Шейдеры». Тени нагружают сильно, поэтому сначала выключены.";
+            ui.label(egui::RichText::new(note).color(MUTED).size(12.0));
+        });
+        if turn {
+            match hz_mods::set_light(&horizon::game_folder(&self.cfg.game_dir), !on) {
+                Ok(()) => self.cfg.fine.shader_pack = if on { String::new() } else { hz_mods::LIGHT.to_owned() },
+                Err(e) => self.task.log(format!("Zyntra Light: {e:#}")),
+            }
+        }
+    }
+
+    /// A wide picture with round corners, `width` across.
+    fn banner(&mut self, ctx: &egui::Context, ui: &mut Ui, key: &str, jpg: &[u8], width: f32) {
+        let picture = self.mod_icons.entry(key.to_owned()).or_insert_with(|| {
+            let img = image::load_from_memory(jpg).expect("bundled picture").to_rgba8();
+            ctx.load_texture(key, skin::to_color_image(&img), egui::TextureOptions::LINEAR)
+        });
+        let size = picture.size_vec2();
+        ui.add(egui::Image::new((picture.id(), size)).fit_to_exact_size(vec2(width, width * size.y / size.x)).corner_radius(14));
+    }
+
     fn shader_details(&mut self, ctx: &egui::Context, ui: &mut Ui, rect: Rect) {
         let p = ui.painter().clone();
         let Some(hit) = self.shader_selected.clone() else {
-            text(&p, rect.center(), Align2::CENTER_CENTER, "Выбери шейдер слева —\nздесь будут его версии", font(14.0), MUTED);
+            if self.shader_for_horizon {
+                self.light_detail(ctx, ui, rect);
+            } else {
+                text(&p, rect.center(), Align2::CENTER_CENTER, "Выбери шейдер слева —\nздесь будут его версии", font(14.0), MUTED);
+            }
             return;
         };
         let icon = Rect::from_min_size(rect.left_top() + vec2(22.0, 20.0), vec2(52.0, 52.0));

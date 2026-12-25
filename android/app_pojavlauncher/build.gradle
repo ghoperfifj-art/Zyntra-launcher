@@ -211,15 +211,17 @@ android {
     }
 }
 
-// Zyntra: the content mod made for Horizon (mods-src), which ZyntraBeasts.java unpacks.
-abstract class ZyntraBeastsZip extends DefaultTask {
+// Zyntra: the content mod and the shader pack made for Horizon (mods-src), which ZyntraBeasts.java
+// and ZyntraLight.java unpack.
+abstract class ZyntraZip extends DefaultTask {
+    @Input abstract Property<String> getZipName()
     @Internal abstract DirectoryProperty getMod()
     @InputFiles @PathSensitive(PathSensitivity.RELATIVE) abstract ConfigurableFileCollection getFiles()
     @OutputDirectory abstract DirectoryProperty getInto()
 
     @TaskAction void pack() {
         def root = mod.get().asFile.toPath()
-        new java.util.zip.ZipOutputStream(new File(into.get().asFile, "zyntra_beasts.zip").newOutputStream()).withCloseable { zip ->
+        new java.util.zip.ZipOutputStream(new File(into.get().asFile, zipName.get()).newOutputStream()).withCloseable { zip ->
             files.files.sort().each { file ->
                 def entry = new java.util.zip.ZipEntry(root.relativize(file.toPath()).toString().replace('\\', '/'))
                 entry.setTimeLocal(java.time.LocalDateTime.of(1980, 2, 1, 0, 0))
@@ -232,11 +234,15 @@ abstract class ZyntraBeastsZip extends DefaultTask {
 }
 androidComponents {
     onVariants(selector().all()) { variant ->
-        def pack = tasks.register("${variant.name}ZyntraBeasts", ZyntraBeastsZip) {
-            mod = rootProject.file("../mods-src/zyntra_beasts")
-            files.from(fileTree(mod) { include "horizon-mod.toml", "icon.png", "assets/**", "data/**" })
+        [zyntra_beasts: ["horizon-mod.toml", "icon.png", "assets/**", "data/**"],
+         zyntra_light: ["horizon-shaders.toml", "icon.png", "*.wgsl"]].each { name, parts ->
+            def pack = tasks.register("${variant.name}${name}Zip", ZyntraZip) {
+                zipName = "${name}.zip"
+                mod = rootProject.file("../mods-src/${name}")
+                files.from(fileTree(mod) { include parts })
+            }
+            variant.sources.assets.addGeneratedSourceDirectory(pack, { it.into })
         }
-        variant.sources.assets.addGeneratedSourceDirectory(pack, { it.into })
     }
 }
 

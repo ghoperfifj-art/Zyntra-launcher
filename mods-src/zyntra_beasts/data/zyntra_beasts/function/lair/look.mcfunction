@@ -5,6 +5,8 @@ execute unless score @s zb.den matches 1.. run function zyntra_beasts:lair/numbe
 scoreboard players operation #den zb.t = @s zb.den
 scoreboard players set #alive zb.t 0
 execute as @e[tag=zb.boss] if score @s zb.den = #den zb.t run scoreboard players set #alive zb.t 1
+# one that is falling just now still has its body here
+execute as @e[type=minecraft:item_display,tag=zb.bb] if score @s zb.den = #den zb.t run scoreboard players set #alive zb.t 1
 execute if score #alive zb.t matches 1 run return 0
 execute unless entity @a[distance=..42,limit=1] run return 0
 execute if entity @s[tag=zb.l_gromm] run return run function zyntra_beasts:lair/gromm

@@ -42,7 +42,7 @@ final class ZyntraBeasts {
         return new File(ctx.getFilesDir(), "horizon-mods.txt");
     }
 
-    private static String text(File f) {
+    static String text(File f) {
         try {
             return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
         } catch (IOException e) {
@@ -69,13 +69,14 @@ final class ZyntraBeasts {
 
     /** Installed, but not the version this launcher carries. */
     static boolean outdated(Context ctx) {
-        return installed(ctx) && !current(ctx, dir(ctx));
+        return installed(ctx) && !current(ctx, ZIP, MANIFEST, dir(ctx));
     }
 
-    private static boolean current(Context ctx, File dir) {
-        try (ZipInputStream zip = new ZipInputStream(ctx.getAssets().open(ZIP))) {
+    /** Whether `dir` holds the version of the packed `asset` that this launcher carries. */
+    static boolean current(Context ctx, String asset, String manifest, File dir) {
+        try (ZipInputStream zip = new ZipInputStream(ctx.getAssets().open(asset))) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null; )
-                if (e.getName().equals(MANIFEST)) return version(new String(read(zip), StandardCharsets.UTF_8)).equals(version(text(new File(dir, MANIFEST))));
+                if (e.getName().equals(manifest)) return version(new String(read(zip), StandardCharsets.UTF_8)).equals(version(text(new File(dir, manifest))));
         } catch (IOException ignored) {
         }
         return true;
@@ -88,17 +89,17 @@ final class ZyntraBeasts {
         return out.toByteArray();
     }
 
-    /** Unpacks the mod in place of an older one. Beside the folder first, so that a full disk or a
-     *  killed app leaves no half of a mod for the game to refuse. */
     static void unpack(Context ctx) throws IOException {
-        unpack(ctx, dir(ctx));
+        unpack(ctx, ZIP, dir(ctx));
     }
 
-    private static void unpack(Context ctx, File dir) throws IOException {
-        File part = new File(ctx.getFilesDir(), "." + ID + ".part");
+    /** Unpacks an asset in place of what was in `dir`. Beside the folder first, so that a full disk
+     *  or a killed app leaves no half of a mod for the game to refuse. */
+    static void unpack(Context ctx, String asset, File dir) throws IOException {
+        File part = new File(ctx.getFilesDir(), "." + asset + ".part");
         delete(part);
         String top = part.getCanonicalPath() + File.separator;
-        try (ZipInputStream zip = new ZipInputStream(ctx.getAssets().open(ZIP))) {
+        try (ZipInputStream zip = new ZipInputStream(ctx.getAssets().open(asset))) {
             for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
                 File target = new File(part, e.getName());
                 if (!target.getCanonicalPath().startsWith(top)) throw new IOException(e.getName());
@@ -112,7 +113,7 @@ final class ZyntraBeasts {
         }
         delete(dir);
         dir.getParentFile().mkdirs();
-        if (!part.renameTo(dir)) throw new IOException("не удалось положить мод в папку Horizon");
+        if (!part.renameTo(dir)) throw new IOException("не удалось положить файлы в папку Horizon");
     }
 
     static void remove(Context ctx) throws Exception {
@@ -215,7 +216,7 @@ final class ZyntraBeasts {
         boolean with = worldMods(ctx, world).contains(ID);
         File dir = new File(server, "horizon-mods/" + ID);
         if (!with) delete(dir);
-        else if (!new File(dir, MANIFEST).exists() || !current(ctx, dir)) unpack(ctx, dir);
+        else if (!current(ctx, ZIP, MANIFEST, dir)) unpack(ctx, ZIP, dir);
         Files.write(new File(server, "horizon-mods.txt").toPath(), ("mod." + ID + ":" + with + "\n").getBytes(StandardCharsets.UTF_8));
         JSONArray mods = new JSONArray();
         if (with) mods.put(new JSONObject().put("id", ID).put("name", "Zyntra Beasts"));

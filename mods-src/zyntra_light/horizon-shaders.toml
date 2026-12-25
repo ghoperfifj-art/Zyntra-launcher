@@ -1,0 +1,101 @@
+schema = 1
+id = "zyntra_light"
+name = "Zyntra Light"
+version = "1.0.0"
+api = "0.1"
+description = "Лёгкий шейдер для ПК и телефона: живое небо и закаты, тёплый свет, блестящая вода, колышущаяся трава, мягкая дымка вдали. Не добавляет ни одного полноэкранного прохода."
+authors = ["Zyntra Launcher"]
+license = "MIT"
+shared = ["common.wgsl"]
+
+[sky]
+file = "sky.wgsl"
+
+[material]
+file = "material.wgsl"
+fog = false
+
+[vertex]
+file = "vertex.wgsl"
+
+# Drawn only while the player turns it on: it is the one thing here that costs much.
+[shadow]
+option = "shadows"
+resolution_option = "shadow_resolution"
+resolution = 2048
+distance = 96.0
+
+[budget]
+gpu_ms = 1.2
+
+[[materials]]
+id = 1
+sprites = ["block/short_grass", "block/fern", "block/bush", "block/*_tulip", "block/dandelion", "block/poppy", "block/blue_orchid", "block/allium", "block/azure_bluet", "block/oxeye_daisy", "block/cornflower", "block/lily_of_the_valley", "block/wheat_stage7"]
+
+[[materials]]
+id = 2
+sprites = ["block/tall_grass_bottom", "block/large_fern_bottom"]
+
+[[materials]]
+id = 3
+sprites = ["block/tall_grass_top", "block/large_fern_top"]
+
+[[materials]]
+id = 4
+sprites = ["block/*_leaves"]
+
+[[options]]
+id = "warmth"
+name = "Тёплый свет"
+description = "Насколько золотыми становятся закаты, солнце и огонь."
+type = "float"
+default = 0.7
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[options]]
+id = "saturation"
+name = "Сочность цветов"
+type = "float"
+default = 1.18
+min = 0.6
+max = 1.6
+step = 0.02
+
+[[options]]
+id = "haze"
+name = "Дымка вдали"
+description = "Мягкий воздух между вами и горами."
+type = "float"
+default = 0.45
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[options]]
+id = "water"
+name = "Живая вода"
+description = "Волны, отражение неба и солнечная дорожка."
+type = "bool"
+default = true
+
+[[options]]
+id = "waving"
+name = "Ветер в траве и листве"
+type = "bool"
+default = true
+
+[[options]]
+id = "shadows"
+name = "Тени от солнца"
+description = "Настоящие тени. Нагружают сильнее всего: включайте на мощном ПК или телефоне."
+type = "bool"
+default = false
+
+[[options]]
+id = "shadow_resolution"
+name = "Чёткость теней"
+type = "choice"
+values = ["1024", "2048", "4096"]
+default = "2048"

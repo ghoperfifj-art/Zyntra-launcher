@@ -22,6 +22,10 @@ const OWN: [(&str, &[u8]); 2] = [
     (CRYSTALS_ID, include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_crystals.zip"))),
     (BEASTS_ID, include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_beasts.zip"))),
 ];
+/// Zyntra Light, our shader pack for Horizon (mods-src/zyntra_light), packed by build.rs. Its
+/// folder in shaderpacks/ is also the name Horizon saves as the picked pack.
+const LIGHT_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_light.zip"));
+pub const LIGHT: &str = "Zyntra Light";
 /// Zyntra Xray resource pack (mods-src/zyntra_xray), packed by build.rs.
 const XRAY_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_xray.zip"));
 pub const XRAY_ID: &str = "zyntra_xray";
@@ -164,17 +168,16 @@ pub fn install(project: &Project, game: &Path, task: &Task) -> Result<()> {
     Ok(())
 }
 
-/// The zip of a mod bundled with Zyntra.
-fn own_zip(id: &str) -> Option<zip::ZipArchive<std::io::Cursor<&'static [u8]>>> {
-    let (_, bytes) = OWN.iter().find(|(own, _)| *own == id)?;
-    zip::ZipArchive::new(std::io::Cursor::new(*bytes)).ok()
+/// A file of a zip bundled with Zyntra.
+fn file_in(zip: &[u8], name: &str) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    zip::ZipArchive::new(std::io::Cursor::new(zip)).ok()?.by_name(name).ok()?.read_to_end(&mut bytes).ok()?;
+    Some(bytes)
 }
 
 /// A file of a bundled mod: its manifest, its picture.
 pub fn own_file(id: &str, name: &str) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    own_zip(id)?.by_name(name).ok()?.read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+    file_in(OWN.iter().find(|(own, _)| *own == id)?.1, name)
 }
 
 pub fn is_own(id: &str) -> bool {
@@ -182,12 +185,39 @@ pub fn is_own(id: &str) -> bool {
 }
 
 fn unpack_own(game: &Path, id: &str) -> Result<()> {
-    let mut zip = own_zip(id).with_context(|| format!("в лаунчере нет мода {id}"))?;
-    let dir = game.join("horizon-mods").join(id);
+    let (_, zip) = OWN.iter().find(|(own, _)| *own == id).with_context(|| format!("в лаунчере нет мода {id}"))?;
+    unpack_over(zip, &game.join("horizon-mods").join(id))
+}
+
+/// Unpacks a bundled zip in place of what was in `dir`.
+fn unpack_over(zip: &'static [u8], dir: &Path) -> Result<()> {
     if dir.exists() {
-        fs::remove_dir_all(&dir).context("мод занят: закрой Horizon и попробуй ещё раз")?;
+        fs::remove_dir_all(dir).context("файлы заняты: закрой Horizon и попробуй ещё раз")?;
     }
-    zip.extract(&dir).with_context(|| format!("распаковка {id}"))
+    zip::ZipArchive::new(std::io::Cursor::new(zip))?.extract(dir).with_context(|| format!("распаковка в {}", dir.display()))
+}
+
+/// Puts Zyntra Light into shaderpacks/ and picks it in Horizon's own settings, or unpicks it.
+/// «Horizon OptiFine» gets its pick from the launcher's settings at every start.
+pub fn set_light(game: &Path, on: bool) -> Result<()> {
+    if on && light_versions(game).is_none_or(|(old, new)| old != new) {
+        unpack_over(LIGHT_ZIP, &game.join("shaderpacks").join(LIGHT))?;
+    }
+    let settings = game.join("horizon-graphics.txt");
+    let line = format!("pickedShaderPack:{LIGHT}");
+    let picked = fs::read_to_string(&settings).unwrap_or_default().lines().any(|l| l == line);
+    if on != picked {
+        crate::horizon::set_keys(&settings, &[("pickedShaderPack", if on { LIGHT } else { "" })])?;
+    }
+    Ok(())
+}
+
+/// The version of Zyntra Light in shaderpacks/ (None: it isn't there) and the one this launcher carries.
+fn light_versions(game: &Path) -> Option<(Option<String>, Option<String>)> {
+    let manifest = "horizon-shaders.toml";
+    let old = fs::read_to_string(game.join("shaderpacks").join(LIGHT).join(manifest)).ok()?;
+    let new = String::from_utf8(file_in(LIGHT_ZIP, manifest)?).ok()?;
+    Some((manifest_value(&old, "version"), manifest_value(&new, "version")))
 }
 
 /// Unpacks a mod bundled with Zyntra into horizon-mods/ and turns it on.
@@ -196,8 +226,8 @@ pub fn install_own(game: &Path, id: &str) -> Result<()> {
     set_enabled(game, id, true)
 }
 
-/// Brings the installed mods of Zyntra to the version this launcher carries; whether they are
-/// on stays as it is. Gives the names of those it changed.
+/// Brings the installed mods of Zyntra and its shader pack to the versions this launcher carries;
+/// whether they are on stays as it is. Gives the names of those it changed.
 pub fn update_own(game: &Path) -> Result<Vec<String>> {
     let mut updated = Vec::new();
     for (id, _) in OWN {
@@ -207,6 +237,12 @@ pub fn update_own(game: &Path) -> Result<Vec<String>> {
         if manifest_value(&old, "version") != version {
             unpack_own(game, id)?;
             updated.push(format!("{} {}", manifest_value(&new, "name").unwrap_or_else(|| id.to_owned()), version.unwrap_or_default()));
+        }
+    }
+    if let Some((old, new)) = light_versions(game) {
+        if old != new {
+            unpack_over(LIGHT_ZIP, &game.join("shaderpacks").join(LIGHT))?;
+            updated.push(format!("{LIGHT} {}", new.unwrap_or_default()));
         }
     }
     Ok(updated)
@@ -630,6 +666,28 @@ mod tests {
         assert_eq!(update_own(&game).unwrap().len(), 1);
         assert!(!dir.join("old.json").exists());
         assert_eq!(on(&game), Some(false));
+        fs::remove_dir_all(game.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn the_shader_pack_is_picked_dropped_and_updated() {
+        let game = game("light");
+        let settings = game.join("horizon-graphics.txt");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(&settings, "preset:custom\npickedShaderPack:BSL.zip\n").unwrap();
+        // Turning it off leaves another pack picked.
+        set_light(&game, false).unwrap();
+        assert!(fs::read_to_string(&settings).unwrap().contains("pickedShaderPack:BSL.zip"));
+        set_light(&game, true).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), "preset:custom\npickedShaderPack:Zyntra Light\n");
+        assert!(crate::horizon::is_shader_pack(&game.join("shaderpacks").join(LIGHT)));
+        assert_eq!(update_own(&game).unwrap(), Vec::<String>::new());
+        let manifest = game.join("shaderpacks").join(LIGHT).join("horizon-shaders.toml");
+        fs::write(&manifest, "version = \"0.0.1\"\n").unwrap();
+        assert_eq!(update_own(&game).unwrap().len(), 1);
+        assert!(fs::read_to_string(&manifest).unwrap().contains("[material]"));
+        set_light(&game, false).unwrap();
+        assert_eq!(fs::read_to_string(&settings).unwrap(), "preset:custom\npickedShaderPack:\n");
         fs::remove_dir_all(game.parent().unwrap()).ok();
     }
 

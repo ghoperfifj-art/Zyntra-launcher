@@ -171,6 +171,8 @@ fn main() {
     // The add-ons bundled with the launcher (mods-src/), each packed as a zip.
     pack_dir("mods-src/zyntra_crystals", &["assets", "data"], &["horizon-mod.toml"], &out.join("zyntra_crystals.zip"));
     pack_dir("mods-src/zyntra_beasts", &["assets", "data"], &["horizon-mod.toml", "icon.png"], &out.join("zyntra_beasts.zip"));
+    let light = ["horizon-shaders.toml", "icon.png", "common.wgsl", "material.wgsl", "sky.wgsl", "vertex.wgsl"];
+    pack_dir("mods-src/zyntra_light", &[], &light, &out.join("zyntra_light.zip"));
     pack_dir("mods-src/zyntra_xray", &["assets"], &["pack.mcmeta"], &out.join("zyntra_xray.zip"));
 }
 

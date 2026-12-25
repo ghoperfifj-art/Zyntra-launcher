@@ -416,18 +416,19 @@ pub fn shader_packs(game_dir: &Path) -> Vec<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| {
-            let p = e.path();
-            if p.is_dir() {
-                p.join("shaders").is_dir() || p.join("horizon-shaders.toml").exists()
-            } else {
-                p.extension().is_some_and(|x| x == "hshader" || x == "zip")
-            }
-        })
+        .filter(|e| is_shader_pack(&e.path()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     packs.sort();
     packs
+}
+
+pub fn is_shader_pack(path: &Path) -> bool {
+    if path.is_dir() {
+        path.join("shaders").is_dir() || path.join("horizon-shaders.toml").exists()
+    } else {
+        path.extension().is_some_and(|x| x == "hshader" || x == "zip")
+    }
 }
 
 /// `fine`: Some for the «Horizon OptiFine» version (Zyntra Fine, its extras and zoom applied),

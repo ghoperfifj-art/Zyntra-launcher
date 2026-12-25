@@ -81,6 +81,7 @@ public final class ZyntraGame {
             try {
                 if (ZyntraBeasts.unpacks(app, needed)) main.post(() -> Toast.makeText(app, "Готовлю Zyntra Beasts…", Toast.LENGTH_SHORT).show());
                 ZyntraBeasts.beforeStart(app, needed);
+                ZyntraLight.update(app);
             } catch (Exception e) {
                 android.util.Log.e("ZyntraGame", "mods before the start", e);
             }

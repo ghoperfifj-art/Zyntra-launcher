@@ -47,7 +47,8 @@ public class ModsActivity extends Activity {
     private boolean mHorizon;
     private static final String HORIZON_INDEX = "https://horizon-rust.github.io/horizon-mods/index.json";
     private LinearLayout mList;
-    private LinearLayout mBeasts;
+    /** What Zyntra made for Horizon, above the catalogue: the mod, or the shader pack. */
+    private LinearLayout mOwn;
     private TextView mStatus;
 
     public static void open(Context ctx, String type) {
@@ -92,15 +93,15 @@ public class ModsActivity extends Activity {
         sub.setTextColor(getResources().getColor(R.color.secondary_text));
         sub.setPadding(0, dp(2), 0, dp(10));
         root.addView(sub);
-        if (mHorizon && "mod".equals(mType)) {
-            mBeasts = new LinearLayout(this);
-            mBeasts.setOrientation(LinearLayout.VERTICAL);
-            mBeasts.setBackgroundResource(R.drawable.zyntra_card);
-            mBeasts.setPadding(dp(14), dp(14), dp(14), dp(14));
+        if (mHorizon && !"resourcepack".equals(mType)) {
+            mOwn = new LinearLayout(this);
+            mOwn.setOrientation(LinearLayout.VERTICAL);
+            mOwn.setBackgroundResource(R.drawable.zyntra_card);
+            mOwn.setPadding(dp(14), dp(14), dp(14), dp(14));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
             blp.bottomMargin = dp(12);
-            root.addView(mBeasts, blp);
-            showBeasts();
+            root.addView(mOwn, blp);
+            showOwn();
         }
 
         EditText search = new EditText(this);
@@ -128,19 +129,46 @@ public class ModsActivity extends Activity {
         load("");
     }
 
-    /** Zyntra Beasts, the mod that comes with the launcher: install, on and off, the worlds it plays in. */
-    private void showBeasts() {
-        mBeasts.removeAllViews();
+    private void showOwn() {
+        mOwn.removeAllViews();
+        if ("shader".equals(mType)) showLight();
+        else showBeasts();
+    }
+
+    private void header(int image, String title, String about) {
         ImageView picture = new ImageView(this);
-        picture.setImageResource(R.drawable.zyntra_beasts);
+        picture.setImageResource(image);
         picture.setAdjustViewBounds(true);
         picture.setBackgroundResource(R.drawable.zyntra_card);
         picture.setClipToOutline(true);
-        mBeasts.addView(picture, new LinearLayout.LayoutParams(-1, -2));
-        TextView name = line("Zyntra Beasts", 18, R.color.primary_text);
-        name.setTypeface(ResourcesCompat.getFont(this, R.font.noto_sans_bold));
-        line("Пять зверей, которых можно приручить костью. Свисток открывает окно приказов: следовать, защищать, добывать руду, ждать. "
-                + "Питомцы дерутся, растут по уровням и надевают броню. Ещё в мире появляются девять руд: из них делаются оружие, инструменты и доспехи.", 13, R.color.secondary_text);
+        mOwn.addView(picture, new LinearLayout.LayoutParams(-1, -2));
+        line(title, 18, R.color.primary_text).setTypeface(ResourcesCompat.getFont(this, R.font.noto_sans_bold));
+        line(about, 13, R.color.secondary_text);
+    }
+
+    private void toggle(String text, boolean checked, java.util.function.Consumer<Boolean> change) {
+        Switch on = new Switch(this);
+        on.setText(text);
+        on.setTextSize(15);
+        on.setTextColor(getResources().getColor(R.color.primary_text));
+        on.setPadding(0, dp(12), 0, dp(4));
+        on.setChecked(checked);
+        on.setOnCheckedChangeListener((b, now) -> change.accept(now));
+        mOwn.addView(on);
+    }
+
+    /** Zyntra Light, the shader pack that comes with the launcher. */
+    private void showLight() {
+        header(R.drawable.zyntra_light, "Zyntra Light", "Наш лёгкий шейдер: закаты, тёплое солнце и огонь, вода с волнами и бликами, трава и листва на ветру. "
+                + "Если телефон слабый и кадров стало мало, выключи его здесь. Тени от солнца и другие настройки — в игре, на экране шейдеров.");
+        toggle("Включён", ZyntraLight.isOn(this), now -> work(() -> ZyntraLight.setOn(this, now), null));
+    }
+
+    /** Zyntra Beasts, the mod that comes with the launcher: install, on and off, the worlds it plays in. */
+    private void showBeasts() {
+        header(R.drawable.zyntra_beasts, "Zyntra Beasts", "Пять зверей, которых можно приручить костью. Свисток открывает окно приказов: следовать, защищать, добывать руду, ждать. "
+                + "Питомцы дерутся, растут по уровням и надевают броню. Девять новых руд идут на оружие, инструменты и доспехи. "
+                + "По ночам и в пещерах бродят пять новых врагов, а в пяти логовах ждут боссы: с них падают руды, сердце для прокачки и яйцо питомца.");
         if (!ZyntraBeasts.installed(this)) {
             button("Установить", v -> {
                 v.setEnabled(false);
@@ -152,14 +180,7 @@ public class ModsActivity extends Activity {
             });
             return;
         }
-        Switch on = new Switch(this);
-        on.setText("Включён для новых миров");
-        on.setTextSize(15);
-        on.setTextColor(getResources().getColor(R.color.primary_text));
-        on.setPadding(0, dp(12), 0, dp(4));
-        on.setChecked(ZyntraBeasts.isOn(this));
-        on.setOnCheckedChangeListener((b, checked) -> work(() -> ZyntraBeasts.setOn(this, checked), null));
-        mBeasts.addView(on);
+        toggle("Включён для новых миров", ZyntraBeasts.isOn(this), now -> work(() -> ZyntraBeasts.setOn(this, now), null));
         List<String> worlds = ZyntraBeasts.worlds(this);
         if (!worlds.isEmpty()) button("Готовые миры…", v -> pickWorlds(worlds));
         button("Удалить мод", v -> new AlertDialog.Builder(this).setTitle("Удалить Zyntra Beasts?")
@@ -181,7 +202,7 @@ public class ModsActivity extends Activity {
                     Work save = () -> {
                         for (int i = 0; i < now.length; i++) if (had[i] != now[i]) ZyntraBeasts.setWorld(this, worlds.get(i), now[i]);
                     };
-                    String said = "Готово. В старом мире руды и звери появятся там, где ты ещё не был";
+                    String said = "Готово. В старом мире руды, звери и логова появятся там, где ты ещё не был";
                     if (out.length() == 0) work(save, said);
                     else new AlertDialog.Builder(this).setTitle("Убрать мод из мира?")
                             .setMessage(out + ": питомцы, руды, блоки и вещи этого мода исчезнут оттуда насовсем.")
@@ -207,7 +228,7 @@ public class ModsActivity extends Activity {
             String text = said;
             mMain.post(() -> {
                 if (isFinishing()) return;
-                showBeasts();
+                showOwn();
                 if (text != null) Toast.makeText(this, text, Toast.LENGTH_LONG).show();
             });
         }).start();
@@ -219,7 +240,7 @@ public class ModsActivity extends Activity {
         t.setTextSize(size);
         t.setTextColor(getResources().getColor(color));
         t.setPadding(0, dp(8), 0, 0);
-        mBeasts.addView(t);
+        mOwn.addView(t);
         return t;
     }
 
@@ -232,7 +253,7 @@ public class ModsActivity extends Activity {
         b.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
         lp.topMargin = dp(10);
-        mBeasts.addView(b, lp);
+        mOwn.addView(b, lp);
     }
 
     private static String get(String url) throws Exception {
