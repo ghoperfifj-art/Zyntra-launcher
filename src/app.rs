@@ -379,7 +379,7 @@ impl App {
         let cfg = self.cfg.clone();
         let manifest = self.remote.lock().unwrap().manifest.clone();
         let label = format!("Подготовка {}", target.title());
-        let (close, hide) = (cfg.close_on_launch, cfg.hide_on_launch);
+        let (close, hide) = after_launch(&cfg, target.is_horizon());
         self.spawn_job(ctx, &label, close, hide, move |task| run_target(&cfg, manifest.as_ref(), &target, play, task));
     }
 
@@ -1126,7 +1126,7 @@ impl App {
         *self.hub.visit_mods.lock().unwrap() = Some(presence.mods.clone());
         let manifest = self.remote.lock().unwrap().manifest.clone();
         let mods = presence.mods.clone();
-        let (close, hide) = (cfg.close_on_launch, cfg.hide_on_launch);
+        let (close, hide) = after_launch(&cfg, target.is_horizon());
         {
             let mut me = self.hub.me.lock().unwrap();
             me.visiting = Some(host_name.to_owned());
@@ -1870,7 +1870,7 @@ impl App {
             (hz_mods::BEASTS_ID.into(), "Zyntra Beasts".into(), "Питомцы с окном приказов, девять руд, враги и пять боссов".into(), "Zyntra".into(), None),
             (NATIVE_BUILD_ID.into(), "Сборка Horizon".into(), "Нативные моды: Freecam, Minimap и другие".into(), "Zyntra".into(), None),
             (hz_mods::CRYSTALS_ID.into(), "Zyntra Crystals".into(), "Кристальный блок, осколки и кристальный меч".into(), "Zyntra".into(), None),
-            (hz_mods::XRAY_ID.into(), "Zyntra Xray".into(), "Ресурс-пак: руды видно сквозь камень".into(), "Zyntra".into(), None),
+            (hz_mods::XRAY_ID.into(), "Zyntra X-Ray".into(), "Рентген: X в игре показывает руды сквозь камень".into(), "Zyntra".into(), None),
         ];
         for pr in &projects {
             let in_build = native_selected.iter().any(|f| f.starts_with(&format!("{}-", pr.id)));
@@ -2121,44 +2121,24 @@ impl App {
         }
 
         if id == hz_mods::XRAY_ID {
-            let is_installed = installed.iter().any(|i| i.id == hz_mods::XRAY_FILE);
-            c.label(egui::RichText::new("Zyntra Xray").font(bold(20.0)).color(TEXT));
-            c.label(
-                egui::RichText::new(
-                    "Наш ресурс-пак: камень, сланец, земля, песок, незерак и прочая порода становятся невидимыми, \
-                     а руды (уголь, железо, медь, золото, редстоун, лазурит, изумруды, алмазы, кварц, древние обломки) \
-                     видно сквозь них. Переписывать его под Horizon не нужно — Horizon читает обычные ресурс-паки.",
-                )
-                .color(MUTED)
-                .size(12.5),
-            );
+            let on = hz_mods::xray_on(game);
+            c.label(egui::RichText::new("Zyntra X-Ray").font(bold(20.0)).color(TEXT));
+            let about = "Рентген: нажми X в игре, и останутся видны только руды, каждая своим цветом. Они видны сквозь любую толщу камня, \
+                         в темноте тоже, а лава отмечена тонкой сеткой. Ещё раз X — обычный мир.";
+            c.label(egui::RichText::new(about).color(MUTED).size(12.5));
             c.add_space(4.0);
-            let fullbright = self.cfg.hz_extras.get("fullbright").copied().unwrap_or(false);
-            let mut fb = fullbright;
-            c.checkbox(&mut fb, "Включить полную яркость (под землёй иначе темно)");
-            if fb != fullbright {
-                self.cfg.hz_extras.insert("fullbright".into(), fb);
-            }
-            c.add_space(4.0);
-            let label = if is_installed { "Переустановить" } else { "⬇ Установить и включить" };
-            if primary(&mut c, label, vec2(inner.width().min(280.0), 44.0), !running).clicked() {
-                // Cave culling would hide ore sections enclosed by (now invisible) rock.
-                self.cfg.fine.cave_culling = false;
-                let game = game.to_path_buf();
-                self.spawn_job(ctx, "Установка Zyntra Xray", false, false, move |task| {
-                    hz_mods::install_xray(&game)?;
-                    task.log("Zyntra Xray установлен и включён в Horizon");
-                    Ok(None)
-                });
-            }
-            c.label(
-                egui::RichText::new("Работает в «Horizon OptiFine» (там же выключается отсечение пещер, иначе руды в толще камня пропадают). Выключить пак — ✖ в списке «Установлено» или экран «Ресурс-паки» в игре. На серверах Xray обычно запрещён.")
-                    .color(MUTED)
-                    .size(12.0),
-            );
-            if is_installed {
-                c.label(egui::RichText::new("✔ установлен").color(GREEN));
-            }
+            c.horizontal(|ui| {
+                for (label, value) in [("Включён", true), ("Выключен", false)] {
+                    if pill(ui, label, on == value).clicked() && on != value && !running {
+                        if let Err(e) = hz_mods::set_xray(game, value) {
+                            self.task.log(format!("Zyntra X-Ray: {e:#}"));
+                        }
+                    }
+                }
+            });
+            let note = "Работает в Horizon и «Horizon OptiFine», руды Zyntra Beasts он тоже показывает. Меняй это, пока игра закрыта; первый запуск после этого \
+                        дольше обычного на минуту-две. Пока игра идёт, Zyntra должна работать: клавишу ловит она. На чужих серверах рентген обычно запрещён.";
+            c.label(egui::RichText::new(note).color(MUTED).size(12.0));
             return;
         }
 
@@ -3038,6 +3018,13 @@ fn list_row(ui: &mut Ui, e: &Entry, selected: bool, buttons: bool, icon: egui::T
         text(&p, rect.right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, "скачать", font(12.0), MUTED);
     }
     RowResponse { row, install, play }
+}
+
+/// Whether the launcher closes and whether it hides once the game runs. The X-ray's key is caught
+/// here, so with it the launcher only hides.
+fn after_launch(cfg: &Config, horizon: bool) -> (bool, bool) {
+    let stay = horizon && cfg.close_on_launch && hz_mods::xray_on(&horizon::game_folder(&cfg.game_dir));
+    (cfg.close_on_launch && !stay, cfg.hide_on_launch || stay)
 }
 
 /// Brightness slider at its top ("Яркая") in a version's options.txt.

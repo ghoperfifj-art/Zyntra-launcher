@@ -3,6 +3,7 @@
 
 use crate::net::{self, Job};
 use crate::task::Task;
+use crate::xray::SHADER;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -26,8 +27,10 @@ const OWN: [(&str, &[u8]); 2] = [
 /// folder in shaderpacks/ is also the name Horizon saves as the picked pack.
 const LIGHT_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_light.zip"));
 pub const LIGHT: &str = "Zyntra Light";
-/// Zyntra Xray resource pack (mods-src/zyntra_xray), packed by build.rs.
+/// Zyntra X-Ray (mods-src/zyntra_xray), packed by build.rs: a resource pack that keeps all faces
+/// of the ores, and the shader that shows nothing else, which xray.rs switches by a key.
 const XRAY_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_xray.zip"));
+const XRAY_SHADER_ZIP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zyntra_xray_shader.zip"));
 pub const XRAY_ID: &str = "zyntra_xray";
 pub const XRAY_FILE: &str = "ZyntraXray.zip";
 
@@ -200,7 +203,7 @@ fn unpack_over(zip: &'static [u8], dir: &Path) -> Result<()> {
 /// Puts Zyntra Light into shaderpacks/ and picks it in Horizon's own settings, or unpicks it.
 /// «Horizon OptiFine» gets its pick from the launcher's settings at every start.
 pub fn set_light(game: &Path, on: bool) -> Result<()> {
-    if on && light_versions(game).is_none_or(|(old, new)| old != new) {
+    if on && shader_versions(game, LIGHT, LIGHT_ZIP).is_none_or(|(old, new)| old != new) {
         unpack_over(LIGHT_ZIP, &game.join("shaderpacks").join(LIGHT))?;
     }
     let settings = game.join("horizon-graphics.txt");
@@ -212,11 +215,11 @@ pub fn set_light(game: &Path, on: bool) -> Result<()> {
     Ok(())
 }
 
-/// The version of Zyntra Light in shaderpacks/ (None: it isn't there) and the one this launcher carries.
-fn light_versions(game: &Path) -> Option<(Option<String>, Option<String>)> {
+/// The version of our shader pack `name` in shaderpacks/ (None: it isn't there) and the one this launcher carries.
+fn shader_versions(game: &Path, name: &str, zip: &'static [u8]) -> Option<(Option<String>, Option<String>)> {
     let manifest = "horizon-shaders.toml";
-    let old = fs::read_to_string(game.join("shaderpacks").join(LIGHT).join(manifest)).ok()?;
-    let new = String::from_utf8(file_in(LIGHT_ZIP, manifest)?).ok()?;
+    let old = fs::read_to_string(game.join("shaderpacks").join(name).join(manifest)).ok()?;
+    let new = String::from_utf8(file_in(zip, manifest)?).ok()?;
     Some((manifest_value(&old, "version"), manifest_value(&new, "version")))
 }
 
@@ -226,7 +229,7 @@ pub fn install_own(game: &Path, id: &str) -> Result<()> {
     set_enabled(game, id, true)
 }
 
-/// Brings the installed mods of Zyntra and its shader pack to the versions this launcher carries;
+/// Brings the installed mods of Zyntra, its shader pack and X-ray to the versions this launcher carries;
 /// whether they are on stays as it is. Gives the names of those it changed.
 pub fn update_own(game: &Path) -> Result<Vec<String>> {
     let mut updated = Vec::new();
@@ -239,11 +242,16 @@ pub fn update_own(game: &Path) -> Result<Vec<String>> {
             updated.push(format!("{} {}", manifest_value(&new, "name").unwrap_or_else(|| id.to_owned()), version.unwrap_or_default()));
         }
     }
-    if let Some((old, new)) = light_versions(game) {
+    if let Some((old, new)) = shader_versions(game, LIGHT, LIGHT_ZIP) {
         if old != new {
             unpack_over(LIGHT_ZIP, &game.join("shaderpacks").join(LIGHT))?;
             updated.push(format!("{LIGHT} {}", new.unwrap_or_default()));
         }
+    }
+    // Up to Zyntra 0.1.4 the X-ray was the resource pack alone.
+    if game.join("resourcepacks").join(XRAY_FILE).exists() && shader_versions(game, SHADER, XRAY_SHADER_ZIP).is_none_or(|(old, new)| old != new) {
+        unpack_xray(game)?;
+        updated.push(SHADER.to_owned());
     }
     Ok(updated)
 }
@@ -396,12 +404,35 @@ pub fn set_world_mod(game: &Path, folder: &str, id: &str, on: bool) -> Result<()
     Ok(())
 }
 
-/// Writes the bundled Xray pack into `game/resourcepacks/` and selects it (topmost).
-pub fn install_xray(game: &Path) -> Result<()> {
+/// Puts the X-ray into the game and turns it on, or turns it off: its files then stay, unused.
+pub fn set_xray(game: &Path, on: bool) -> Result<()> {
+    let (options, entry) = (game.join("options.txt"), format!("file/{XRAY_FILE}"));
+    if !on {
+        return disable_pack(&options, &entry);
+    }
+    unpack_xray(game)?;
+    crate::skin::enable_pack(&options, &entry)
+}
+
+/// Whether the X-ray is in the game and on.
+pub fn xray_on(game: &Path) -> bool {
+    let options = fs::read_to_string(game.join("options.txt")).unwrap_or_default();
+    let packs: Vec<String> = options.lines().find_map(|l| serde_json::from_str(l.strip_prefix("resourcePacks:")?).ok()).unwrap_or_default();
+    packs.contains(&format!("file/{XRAY_FILE}")) && game.join("resourcepacks").join(XRAY_FILE).exists() && game.join("shaderpacks").join(SHADER).exists()
+}
+
+fn unpack_xray(game: &Path) -> Result<()> {
     let dir = game.join("resourcepacks");
     fs::create_dir_all(&dir)?;
     fs::write(dir.join(XRAY_FILE), XRAY_ZIP)?;
-    crate::skin::enable_pack(&game.join("options.txt"), &format!("file/{XRAY_FILE}"))
+    unpack_over(XRAY_SHADER_ZIP, &game.join("shaderpacks").join(SHADER))
+}
+
+/// The game's own blocks the X-ray shows: those its resource pack has models for.
+pub fn xray_blocks() -> Vec<String> {
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(XRAY_ZIP)).expect("bundled zip");
+    let blocks = zip.file_names().filter_map(|n| n.strip_prefix("assets/minecraft/blockstates/")?.strip_suffix(".json"));
+    blocks.map(str::to_owned).collect()
 }
 
 /// One installed add-on in the Horizon game folder.
@@ -688,6 +719,32 @@ mod tests {
         assert!(fs::read_to_string(&manifest).unwrap().contains("[material]"));
         set_light(&game, false).unwrap();
         assert_eq!(fs::read_to_string(&settings).unwrap(), "preset:custom\npickedShaderPack:\n");
+        fs::remove_dir_all(game.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn the_xray_is_put_in_switched_and_updated() {
+        let game = game("xray");
+        let options = game.join("options.txt");
+        fs::write(&options, "fov:0.0\nresourcePacks:[\"vanilla\",\"file/own.zip\"]\n").unwrap();
+        assert!(!xray_on(&game));
+        set_xray(&game, true).unwrap();
+        assert!(xray_on(&game));
+        assert!(crate::horizon::is_shader_pack(&game.join("shaderpacks").join(SHADER)));
+        assert_eq!(update_own(&game).unwrap(), Vec::<String>::new());
+        set_xray(&game, false).unwrap();
+        assert!(!xray_on(&game));
+        assert_eq!(fs::read_to_string(&options).unwrap(), "fov:0.0\nresourcePacks:[\"vanilla\",\"file/own.zip\"]\n");
+        // The X-ray of an older Zyntra was the resource pack alone: it becomes the new one, on or off as it was.
+        set_xray(&game, true).unwrap();
+        fs::remove_dir_all(game.join("shaderpacks").join(SHADER)).unwrap();
+        fs::write(game.join("resourcepacks").join(XRAY_FILE), "old").unwrap();
+        assert_eq!(update_own(&game).unwrap(), [SHADER]);
+        assert!(xray_on(&game));
+        assert_eq!(fs::read(game.join("resourcepacks").join(XRAY_FILE)).unwrap(), XRAY_ZIP);
+        let blocks = xray_blocks();
+        assert!(["coal_ore", "deepslate_diamond_ore", "ancient_debris"].iter().all(|b| blocks.iter().any(|x| x == b)));
+        assert!(!blocks.iter().any(|b| b == "stone"));
         fs::remove_dir_all(game.parent().unwrap()).ok();
     }
 

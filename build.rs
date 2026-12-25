@@ -173,7 +173,9 @@ fn main() {
     pack_dir("mods-src/zyntra_beasts", &["assets", "data"], &["horizon-mod.toml", "icon.png"], &out.join("zyntra_beasts.zip"));
     let light = ["horizon-shaders.toml", "icon.png", "common.wgsl", "material.wgsl", "sky.wgsl", "vertex.wgsl"];
     pack_dir("mods-src/zyntra_light", &[], &light, &out.join("zyntra_light.zip"));
-    pack_dir("mods-src/zyntra_xray", &["assets"], &["pack.mcmeta"], &out.join("zyntra_xray.zip"));
+    pack_dir("mods-src/zyntra_xray/pack", &["assets"], &["pack.mcmeta"], &out.join("zyntra_xray.zip"));
+    let xray = ["horizon-shaders.toml", "icon.png", "material.wgsl", "sky.wgsl", "vertex.wgsl"];
+    pack_dir("mods-src/zyntra_xray/shader", &[], &xray, &out.join("zyntra_xray_shader.zip"));
 }
 
 /// Zips the given folders and top-level files of `root` (paths inside the zip relative to it).

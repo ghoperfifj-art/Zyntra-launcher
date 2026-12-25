@@ -20,6 +20,7 @@ mod tunnel;
 mod ui;
 mod viewer;
 mod window;
+mod xray;
 mod zoom;
 
 use eframe::egui;

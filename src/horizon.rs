@@ -442,6 +442,9 @@ pub fn launch(
     let bin = bin_dir(game_dir);
     let home = home_dir(game_dir);
     fs::create_dir_all(&home)?;
+    if let Err(e) = crate::xray::restore(&bin, &home) {
+        task.log(format!("Настройки после рентгена не возвращены: {e:#}"));
+    }
     if let Some((fine, extras)) = fine {
         // Every extra Zyntra Fine manages is written, so switching one off works too.
         let pairs: Vec<(&str, &str)> = crate::hz_mods::EXTRAS
@@ -477,6 +480,12 @@ pub fn launch(
             }
         }
         Err(e) => task.log(format!("Моды Zyntra не обновлены: {e:#}")),
+    }
+    let xray = crate::hz_mods::xray_on(&bin);
+    match crate::xray::prepare(&bin, &resources, xray) {
+        Ok(true) => task.log("Рентген: Horizon готовит блоки заново, этот запуск дольше обычного"),
+        Ok(false) => {}
+        Err(e) => task.log(format!("Рентген не подготовлен: {e:#}")),
     }
     if let Err(e) = crate::hz_mods::start_with(&bin, &home, player.server.map(|_| player.server_mods)) {
         task.log(format!("Моды сервера не выбраны: {e:#}"));
@@ -523,11 +532,14 @@ pub fn launch(
         Some(Err(e)) => task.log(format!("Скин не подключён: {e:#}")),
         None => {}
     }
-    // Zoom talks to the game over its local control endpoint (localhost + token).
+    // Zoom and X-ray talk to the game over its local control endpoint (localhost + token).
     let endpoint = crate::zoom::endpoint_file(&home);
-    let zoom = fine.filter(|(f, _)| f.zoom).map(|(f, _)| f.zoom_key.clone());
+    let mut zoom = fine.filter(|(f, _)| f.zoom).map(|(f, _)| f.zoom_key.clone());
+    if xray && zoom.as_deref() == Some(crate::xray::KEY) {
+        zoom = Some(crate::zoom::KEYS[0].0.to_owned());
+    }
     fs::remove_file(&endpoint).ok();
-    if zoom.is_some() {
+    if zoom.is_some() || xray {
         cmd.arg("--control-socket").arg(&endpoint);
     }
     cmd
@@ -564,9 +576,14 @@ pub fn launch(
         }
     }
     if let Some(key_label) = zoom {
-        let (pid, key, options) = (child.id(), crate::zoom::key_code(&key_label), bin.join("options.txt"));
+        let (pid, key, options, endpoint) = (child.id(), crate::zoom::key_code(&key_label), bin.join("options.txt"), endpoint.clone());
         std::thread::spawn(move || crate::zoom::run(pid, endpoint, options, key));
         task.log(format!("Зум: зажми {key_label} в игре"));
+    }
+    if xray {
+        let (pid, state) = (child.id(), crate::xray::state_file(&home));
+        std::thread::spawn(move || crate::xray::run(pid, endpoint, state));
+        task.log(format!("Рентген: {} в игре включает и выключает его", crate::xray::KEY));
     }
     Ok(child)
 }

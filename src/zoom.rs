@@ -51,7 +51,7 @@ pub fn endpoint_file(home: &Path) -> PathBuf {
 }
 
 #[cfg(windows)]
-fn alive(pid: u32) -> bool {
+pub fn alive(pid: u32) -> bool {
     // SAFETY: plain Win32 calls; the handle is closed before returning.
     unsafe {
         let h = OpenProcess(SYNCHRONIZE, 0, pid);
@@ -65,7 +65,7 @@ fn alive(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-fn game_focused(pid: u32) -> bool {
+pub fn game_focused(pid: u32) -> bool {
     let mut owner = 0u32;
     // SAFETY: GetForegroundWindow may return null, which GetWindowThreadProcessId accepts.
     unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut owner) };
@@ -73,31 +73,32 @@ fn game_focused(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-fn key_down(code: i32) -> bool {
+pub fn key_down(code: i32) -> bool {
     // SAFETY: reads the asynchronous key state; the high bit means "held".
     unsafe { (GetAsyncKeyState(code) as u16 & 0x8000) != 0 }
 }
 
 #[cfg(target_os = "macos")]
-use crate::mac::alive;
+pub use crate::mac::alive;
 
 #[cfg(target_os = "macos")]
-fn game_focused(pid: u32) -> bool {
+pub fn game_focused(pid: u32) -> bool {
     crate::mac::frontmost_pid() == pid as i32
 }
 
 #[cfg(target_os = "macos")]
-fn key_down(code: i32) -> bool {
+pub fn key_down(code: i32) -> bool {
     if code < 0 { crate::mac::button_down(-code as u32) } else { crate::mac::key_down(code as u16) }
 }
 
-struct Control {
+/// A line to Horizon's control endpoint.
+pub struct Control {
     reader: BufReader<TcpStream>,
     writer: TcpStream,
 }
 
 impl Control {
-    fn connect(endpoint: &Path) -> Option<Self> {
+    pub fn connect(endpoint: &Path) -> Option<Self> {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(endpoint).ok()?).ok()?;
         let port = v["port"].as_u64()? as u16;
         let token = v["token"].as_str()?;
@@ -108,7 +109,7 @@ impl Control {
         Some(control)
     }
 
-    fn send(&mut self, line: &str) -> Option<String> {
+    pub fn send(&mut self, line: &str) -> Option<String> {
         writeln!(self.writer, "{line}").ok()?;
         let mut reply = String::new();
         self.reader.read_line(&mut reply).ok()?;

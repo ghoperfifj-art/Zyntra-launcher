@@ -1,0 +1,124 @@
+schema = 1
+id = "zyntra_xray"
+name = "Zyntra X-Ray"
+version = "1.0.0"
+api = "0.1"
+description = "Рентген: из всего мира видны только руды, каждая своим цветом. В лаунчере Zyntra включается клавишей X."
+authors = ["Zyntra Launcher"]
+license = "MIT"
+
+[sky]
+file = "sky.wgsl"
+clouds = false
+sun = false
+stars = false
+
+[material]
+file = "material.wgsl"
+fog = false
+
+[vertex]
+file = "vertex.wgsl"
+
+[budget]
+gpu_ms = 0.5
+
+# coal
+[[materials]]
+id = 1
+sprites = ["block/coal_ore", "block/deepslate_coal_ore"]
+
+# iron
+[[materials]]
+id = 2
+sprites = ["block/iron_ore", "block/deepslate_iron_ore", "block/raw_iron_block"]
+
+# copper
+[[materials]]
+id = 3
+sprites = ["block/copper_ore", "block/deepslate_copper_ore", "block/raw_copper_block"]
+
+# gold
+[[materials]]
+id = 4
+sprites = ["block/gold_ore", "block/deepslate_gold_ore", "block/nether_gold_ore", "block/raw_gold_block"]
+
+# redstone
+[[materials]]
+id = 5
+sprites = ["block/redstone_ore", "block/deepslate_redstone_ore"]
+
+# lapis
+[[materials]]
+id = 6
+sprites = ["block/lapis_ore", "block/deepslate_lapis_ore"]
+
+# diamond
+[[materials]]
+id = 7
+sprites = ["block/diamond_ore", "block/deepslate_diamond_ore"]
+
+# emerald
+[[materials]]
+id = 8
+sprites = ["block/emerald_ore", "block/deepslate_emerald_ore"]
+
+# quartz
+[[materials]]
+id = 9
+sprites = ["block/nether_quartz_ore"]
+
+# debris
+[[materials]]
+id = 10
+sprites = ["block/ancient_debris_side", "block/ancient_debris_top"]
+
+# adamant
+[[materials]]
+id = 11
+sprites = ["zyntra_beasts:block/adamant_ore_overlay"]
+
+# amber
+[[materials]]
+id = 12
+sprites = ["zyntra_beasts:block/amber_ore_overlay"]
+
+# astral
+[[materials]]
+id = 13
+sprites = ["zyntra_beasts:block/astral_ore_overlay"]
+
+# cobalt
+[[materials]]
+id = 14
+sprites = ["zyntra_beasts:block/cobalt_ore_overlay"]
+
+# mythril
+[[materials]]
+id = 15
+sprites = ["zyntra_beasts:block/mythril_ore_overlay"]
+
+# ruby
+[[materials]]
+id = 16
+sprites = ["zyntra_beasts:block/ruby_ore_overlay"]
+
+# sapphire
+[[materials]]
+id = 17
+sprites = ["zyntra_beasts:block/sapphire_ore_overlay"]
+
+# silver
+[[materials]]
+id = 18
+sprites = ["zyntra_beasts:block/silver_ore_overlay"]
+
+# titanium
+[[materials]]
+id = 19
+sprites = ["zyntra_beasts:block/titanium_ore_overlay"]
+
+# lava, so that nobody digs into it
+[[materials]]
+id = 40
+sprites = ["block/lava_still", "block/lava_flow"]
